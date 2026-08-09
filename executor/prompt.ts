@@ -1,0 +1,629 @@
+import type { PromptStep, VariableValue } from "../pipeline/types.js";
+import { extractVariables } from "../pipeline/parser.js";
+import * as fs from "fs";
+import { dirname, join } from "path";
+import { spawn } from "child_process";
+
+import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
+import { debugLog } from "../debug-logger.js";
+
+const MAX_VALIDATOR_RETRIES = 10;
+const MAX_LENGTH_CONTINUATIONS = 10;
+
+// This file lives one directory below the extension root (executor/prompt.ts),
+// so the extension root is one level up from this file's own directory.
+const EXTENSION_BASE_PATH = dirname(dirname(new URL(import.meta.url).pathname));
+
+export async function executePrompt(
+  step: PromptStep,
+  basePath: string,
+  variables: VariableValue,
+  debugCtx: any,
+  model?: Model<any>
+): Promise<{ output?: string; modelFailed?: boolean; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
+  const isDebug = !!(debugCtx as any).isDebug;
+
+  // Resolve standalone input field and check escape condition BEFORE anything else
+  if (step.input && step.inputEscapeCondition) {
+    let resolvedInput = resolveVariablesInString(step.input, variables);
+    
+    if (isDebug) {
+      debugLog(`Prompt "${step.id}" input field: ${JSON.stringify(resolvedInput)} (${resolvedInput.length} chars)`);
+    }
+    
+    if (resolvedInput.includes(step.inputEscapeCondition)) {
+      if (isDebug) {
+        const cond = step.inputEscapeCondition;
+        debugLog(`Prompt "${step.id}" SKIPPED — input field escape condition "${cond}" matched in resolved input`);
+      }
+
+      const resolvedInput = resolveVariablesInString(step.input!, variables);
+      return { 
+        escaped: true, 
+        output: "", 
+        variableResolutions: [],
+        inputResolutions: [{ original: step!.input || '', resolved: resolvedInput }],
+        promptUsed: step.input,
+        timestamp: Date.now() 
+      };
+    }
+  }
+
+  if (isDebug) {
+    debugLog(`Resolving prompt file: ${step.path}`);
+  }
+
+  const resolvedPath = findPromptFile(step.path, basePath);
+
+  let promptContent: string;
+  try {
+    promptContent = fs.readFileSync(resolvedPath, "utf8");
+  } catch (err) {
+    throw new Error(`Failed to read prompt file: ${step.path} - ${err instanceof Error ? err.message : "unknown error"}`);
+  }
+
+  if (isDebug) {
+    debugLog(`Prompt file resolved to: ${resolvedPath}`);
+    debugLog(`Prompt content length: ${promptContent.length} chars`);
+  }
+
+  if (step.tools !== undefined) {
+    promptContent = injectToolsContext(promptContent, step.tools);
+    if (isDebug) {
+      const label = step.tools.length > 0 ? `[${step.tools.join(", ")}]` : "No tools allowed";
+      debugLog(`Prompt "${step.id}" tools context injected: ${label}`);
+    }
+  }
+
+  const projectAGENTSPath = `${process.cwd()}/AGENTS.md`;
+  let agentsMdContent = "";
+  try {
+    if (fs.existsSync(projectAGENTSPath)) {
+      agentsMdContent = fs.readFileSync(projectAGENTSPath, "utf8");
+    }
+  } catch (err) {}
+
+  // Collect per-variable resolution details for debug output
+  const allResolvedVars: Array<{ id: string; type: string; resolvedTo: string }> = [];
+
+  const prependStr = Array.isArray(step.prepend) ? step.prepend.join("\n") : (step.prepend ?? "");
+  let prependText = "";
+  if (prependStr.trim()) {
+    const result = resolveVariablesDetailed(prependStr, variables, agentsMdContent);
+    prependText = result.text;
+    allResolvedVars.push(...result.varDetails);
+  }
+
+  const appendStr = Array.isArray(step.append) ? step.append.join("\n") : (step.append ?? "");
+  let appendText = "";
+  if (appendStr.trim()) {
+    const result = resolveVariablesDetailed(appendStr, variables, agentsMdContent);
+    appendText = result.text;
+    allResolvedVars.push(...result.varDetails);
+  }
+
+  // Debug: log per-variable resolution details
+  if (isDebug && allResolvedVars.length > 0) {
+    debugLog(`Variable resolutions for step "${step.id}":`);
+    for (const vr of allResolvedVars) {
+      const val = JSON.stringify(vr.resolvedTo ?? "");
+      let displayVal: string;
+      if (!vr.resolvedTo && !(vr.id === "agents_md" && vr.type === "prompt")) {
+        // Unresolved reference — step hasn't run yet or doesn't exist
+        displayVal = '"" (unresolved)';
+      } else {
+        const maxPreview = 200;
+        if ((vr.resolvedTo?.length ?? 0) > maxPreview) {
+          displayVal = val.substring(1, Math.min(maxPreview + 3, val.length - 1)) + '...';
+        } else {
+          displayVal = val;
+        }
+      }
+      debugLog(`    {${vr.id}:${vr.type}} → ${displayVal}`);
+    }
+  }
+
+  // Assemble prompt: prepend \n\n content \n\n append (matching original structure)
+  const parts = [prependText, promptContent, appendText].filter(s => s.length > 0);
+  const promptUsed = parts.join("\n\n").trim();
+
+  // Build the final resolution records for report output (simple text-level)
+  const variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }> = [];
+
+  if (step.prepend) {
+    const varsUsed = extractVariables(prependStr);
+    variableResolutions.push({ original: prependStr, resolved: prependText, variablesUsed: varsUsed });
+  }
+
+  if (step.append) {
+    const varsUsed = extractVariables(appendStr);
+    variableResolutions.push({ original: appendStr, resolved: appendText, variablesUsed: varsUsed });
+  }
+
+  if (isDebug) {
+    if (step.tools === undefined) {
+      debugLog(`Session tools: (unrestricted)`);
+    } else if (step.tools.length === 0) {
+      debugLog(`Session tools: (none — no tools allowed)`);
+    } else {
+      debugLog(`Session tools restricted to: [${step.tools.join(", ")}]`);
+    }
+  }
+
+  const validatorPath = (step as any).validator as string | undefined;
+
+  const maxRetries = step.retry ?? 3;
+  let output = "";
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      if (isDebug) {
+        debugLog(`Prompt "${step.id}" retry ${attempt}/${maxRetries} (model returned no response on attempt ${attempt})`);
+      }
+      await new Promise<void>((r) => setTimeout(r, 10_000));
+    }
+
+    const resourceLoader = new DefaultResourceLoader({
+      cwd: process.cwd(),
+      agentDir: getAgentDir(),
+      systemPromptOverride: (base) => base ?? " ",
+    });
+    await resourceLoader.reload();
+
+    let session: any;
+    try {
+      const sessionOptions: CreateAgentSessionOptions = {
+        sessionManager: SessionManager.inMemory(),
+        model,
+        cwd: process.cwd(),
+        resourceLoader,
+      };
+      if (step.tools && step.tools.length > 0) {
+        sessionOptions.tools = step.tools;
+      }
+      ({ session } = await createAgentSession(sessionOptions));
+
+      // Disable session-level auto-retry: the pipeliner owns the retry loop.
+      // Session auto-retry sends agent.continue() to LM Studio before the
+      // previous connection closes, causing cascading queued sessions (+N QUEUED).
+      // NOTE: this does NOT affect compaction — compaction is a separate code path.
+      session.setAutoRetryEnabled(false);
+
+      // Idle tracking: resolve idlePromise only after the session is fully quiet —
+      // no agent run in flight AND no compaction in flight — confirmed for 300 ms.
+      // The 300 ms window handles the race where compaction_start fires in a microtask
+      // immediately after agent_end (before any macrotask). Without the window, we
+      // would falsely declare idle and dispose the session mid-compaction.
+      let isAgentRunning = false;
+      let isCompactionRunning = false;
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
+      let resolveIdle!: () => void;
+      const idlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+
+      const confirmIdle = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        if (!isAgentRunning && !isCompactionRunning) {
+          idleTimer = setTimeout(() => {
+            if (!isAgentRunning && !isCompactionRunning) resolveIdle();
+          }, 300);
+        }
+      };
+
+      // Collect streaming text via events (non-blocking, TUI-safe).
+      // Reset on every tool call so only the text after the final tool call
+      // is captured — discarding the model's intermediate reasoning.
+      let accumulatedText = "";
+      let successfulCompaction = false;
+      let lastStopReason: string | undefined;
+      let lastOutputTokens = 0;
+      session.subscribe((event: any) => {
+        // --- idle state machine ---
+        if (event.type === "agent_start") {
+          isAgentRunning = true;
+          if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
+        } else if (event.type === "agent_end") {
+          isAgentRunning = false;
+          confirmIdle();
+        } else if (event.type === "compaction_start") {
+          isCompactionRunning = true;
+          if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
+        } else if (event.type === "compaction_end") {
+          isCompactionRunning = false;
+          // Track successful threshold compaction: session is alive but needs re-prompting.
+          // willRetry=false fires for both failed compaction AND successful threshold compaction.
+          // Distinguish by checking result is non-null and no error.
+          if (!event.aborted && !event.errorMessage && event.result != null) {
+            successfulCompaction = true;
+          }
+          // If willRetry=true, agent.continue() fires in ~100 ms → agent_start cancels this.
+          // If willRetry=false, the 300 ms timer resolves idle (whether failed or threshold success).
+          confirmIdle();
+        }
+
+        // --- output capture and debug logging ---
+        if (event.type === "tool_execution_start") {
+          accumulatedText = "";
+          if (isDebug) {
+            const raw = JSON.stringify(event.args);
+            const args = raw.length > 300 ? raw.slice(0, 300) + "…" : raw;
+            debugLog(`  [tool] → ${event.toolName}(${args})`);
+          }
+        } else if (event.type === "tool_execution_end") {
+          if (isDebug) {
+            const raw = JSON.stringify(event.result);
+            const result = raw.length > 300 ? raw.slice(0, 300) + "…" : raw;
+            debugLog(`  [tool] ← ${event.toolName}${event.isError ? " [error]" : ""} ${result}`);
+          }
+        } else if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
+          accumulatedText += event.assistantMessageEvent.delta;
+        } else if (event.type === "message_end" && event.message?.role === "assistant") {
+          const msg = event.message;
+          lastStopReason = msg.stopReason;
+          lastOutputTokens = msg.usage?.output ?? 0;
+          if (isDebug) {
+            const usage = msg.usage
+              ? `input=${msg.usage.input} output=${msg.usage.output} total=${msg.usage.input + msg.usage.output}`
+              : "usage=unknown";
+            const err = msg.errorMessage ? ` error="${msg.errorMessage}"` : "";
+            debugLog(`  [session] assistant message_end: stopReason=${msg.stopReason} ${usage}${err}`);
+          }
+        } else if (isDebug && event.type === "agent_end") {
+          debugLog(`  [session] agent_end: accumulatedText.length=${accumulatedText.length}`);
+        } else if (isDebug && event.type === "compaction_start") {
+          debugLog(`  [session] compaction_start: reason=${event.reason}`);
+        } else if (isDebug && event.type === "compaction_end") {
+          const aborted = event.aborted ? " aborted" : "";
+          const retry = event.willRetry ? " willRetry=true" : "";
+          const err = event.errorMessage ? ` error="${event.errorMessage}"` : "";
+          debugLog(`  [session] compaction_end: reason=${event.reason}${aborted}${retry}${err}`);
+        } else if (isDebug && event.type === "auto_retry_start") {
+          debugLog(`  [session] auto_retry_start: attempt=${event.attempt}`);
+        } else if (isDebug && event.type === "auto_retry_end") {
+          debugLog(`  [session] auto_retry_end: attempt=${event.attempt} success=${event.success}`);
+        }
+      });
+
+      // Send prompt and wait for completion (proper SDK method)
+      await session.prompt(promptUsed.trim());
+
+      // Wait for the full cycle: prompt → (overflow → compact → continue)* → idle.
+      // session.prompt() resolves as soon as the first agent run ends, which is BEFORE
+      // compaction runs (compaction fires in a microtask queued inside _processAgentEvent).
+      const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
+      await Promise.race([
+        idlePromise,
+        new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
+      ]);
+      if (idleTimer) clearTimeout(idleTimer);
+
+      output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
+
+      // Successful threshold compaction: session is alive with compacted context but
+      // never auto-continued (willRetry=false by design in pi). Re-prompt it directly
+      // instead of disposing and retrying from scratch.
+      //
+      // Loop (not if): a re-prompted session may itself hit another threshold
+      // compaction before producing output. Each iteration re-prompts and checks
+      // again. The loop exits when output is produced OR when idle resolves without
+      // a successful compaction (normal empty-output case → falls through to retry).
+      while (!output && successfulCompaction) {
+        successfulCompaction = false;
+        accumulatedText = "";
+        if (isDebug) {
+          debugLog(`  [session] compaction_end: threshold compaction succeeded — re-prompting compacted session`);
+        }
+        const rePromptIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+        await session.prompt(promptUsed.trim());
+        await Promise.race([
+          rePromptIdlePromise,
+          new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
+        ]);
+        if (idleTimer) clearTimeout(idleTimer);
+        output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
+      }
+
+      // stopReason=length with no output: the model was cut off mid-response
+      // (typically while generating a tool call), leaving accumulatedText empty.
+      // Send a continuation to the same session instead of discarding it.
+      // Counter resets per attempt — each new session gets its own budget of 10.
+      let lengthContinuationCount = 0;
+      while (!output && lastStopReason === "length" && lengthContinuationCount < MAX_LENGTH_CONTINUATIONS) {
+        lengthContinuationCount++;
+        lastStopReason = undefined;
+        accumulatedText = "";
+        successfulCompaction = false;
+        if (idleTimer) clearTimeout(idleTimer);
+        if (isDebug) {
+          debugLog(`  [session] stopReason=length with no output — sending continuation (${lengthContinuationCount}/${MAX_LENGTH_CONTINUATIONS})`);
+        }
+        const lengthContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+        await session.prompt("(Continue. Focus on your original instructions)");
+        await Promise.race([
+          lengthContIdlePromise,
+          new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
+        ]);
+        if (idleTimer) clearTimeout(idleTimer);
+        output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
+      }
+
+      // stopReason=stop with thinking-only output (Qwen3 reasoning_content, no text_delta):
+      // The model produced non-text tokens then stopped without writing a response.
+      // Send one continuation before falling through to retry — single attempt only.
+      if (!output && lastStopReason === "stop" && lastOutputTokens > 0) {
+        accumulatedText = "";
+        successfulCompaction = false;
+        if (idleTimer) clearTimeout(idleTimer);
+        if (isDebug) {
+          debugLog(`  [session] stopReason=stop with thinking-only output (${lastOutputTokens} tokens) — sending continuation`);
+        }
+        const thinkingContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+        await session.prompt("(Please write your response)");
+        await Promise.race([thinkingContIdlePromise, new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS))]);
+        if (idleTimer) clearTimeout(idleTimer);
+        output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
+      }
+
+      if (!output) {
+        session.dispose();
+        if (isDebug) {
+          debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: no response from model`);
+        }
+        if (attempt === maxRetries) {
+          return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+        }
+        continue;
+      }
+
+      if (attempt > 0 && isDebug) {
+        debugLog(`Prompt "${step.id}" succeeded on retry ${attempt}/${maxRetries}`);
+      }
+
+      // Validator loop — run within the same session (continued conversation)
+      if (validatorPath) {
+        if (isDebug) {
+          debugLog(`  [validator] initial model response (${output.length} chars):\n${output}`);
+        }
+        let validatorPassed = false;
+        for (let vAttempt = 0; vAttempt < MAX_VALIDATOR_RETRIES; vAttempt++) {
+          if (isDebug) {
+            debugLog(`  [validator] → ${validatorPath} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
+          }
+          const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output);
+          if (isDebug) {
+            debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`);
+          }
+          if (vExitCode === 0) {
+            if (isDebug) debugLog(`  [validator] passed`);
+            validatorPassed = true;
+            break;
+          }
+          if (vAttempt === MAX_VALIDATOR_RETRIES - 1) break;
+
+          // Continue the session: send validator output as next user message
+          if (isDebug) {
+            debugLog(`  [validator] re-prompting session (${vStdout.length} chars)`);
+          }
+          accumulatedText = "";
+          successfulCompaction = false;
+          if (idleTimer) clearTimeout(idleTimer);
+          const validatorIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+          await session.prompt(vStdout);
+          await Promise.race([
+            validatorIdlePromise,
+            new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
+          ]);
+          if (idleTimer) clearTimeout(idleTimer);
+          output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
+          if (isDebug) {
+            debugLog(`  [validator] model response (${output.length} chars):\n${output}`);
+          }
+        }
+
+        session.dispose();
+
+        if (!validatorPassed) {
+          if (isDebug) {
+            debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts — pipeline failing`);
+          }
+          return { output, validatorFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+        }
+      } else {
+        session.dispose();
+      }
+
+      break;
+    } catch (err) {
+      session?.dispose();
+      const errMsg = err instanceof Error ? err.message : String(err);
+      output = `(model error: ${errMsg})`;
+      break; // Don't retry on session errors
+    }
+  }
+
+  return { output, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+}
+
+export function resolveVariablesInString(
+  str: string,
+  variables: VariableValue,
+  agentsMdContent?: string
+): string {
+  let result = str;
+
+  const matches = str.match(/\{([^}]+)\}/g);
+  if (!matches) return result;
+
+  const allVars: VariableValue = { ...variables };
+  try {
+    if (typeof process.cwd === 'function' && !allVars["project:path"]) {
+      allVars["project:path"] = process.cwd();
+    }
+  } catch (e) {}
+
+  for (const match of matches) {
+    // Bare placeholders without colon are not resolved here
+    if (!match.includes(":")) continue;
+
+    const inner = match.slice(1, -1);
+    const parts = inner.split(":");
+
+    if (parts.length >= 2) {
+      const type = parts[parts.length - 1];
+      const id = parts.slice(0, -1).join(":");
+      const key = `${id}:${type}`;
+
+      // Special: {new:line} → newline character
+      if (id === "new" && type === "line") {
+        result = result.replace(match, "\n");
+        continue;
+      }
+
+      // Special: {agents_md:prompt} → AGENTS.md content
+      if (id === "agents_md" && type === "prompt") {
+        result = result.replace(match, agentsMdContent || "");
+        continue;
+      }
+
+      // Special: {user:prompt} → labelled block
+      if (id === "user" && type === "prompt") {
+        const raw = allVars["user:prompt"] ?? "";
+        result = result.replace(match, `# Original user prompt\n${raw}`);
+        continue;
+      }
+
+      if (key in allVars) {
+        result = result.replace(match, allVars[key]);
+      } else if (type === "output" && `${id}:output` in allVars) {
+        // Step output not yet available → resolve to empty string (no error)
+        result = result.replace(match, "");
+      } else {
+        // Unresolved variable reference → replace with empty string
+        result = result.replace(match, "");
+      }
+    }
+  }
+
+  return result;
+}
+
+interface ResolveDetailedResult {
+  text: string;
+  varDetails: Array<{ id: string; type: string; resolvedTo: string }>;
+}
+
+function resolveVariablesDetailed(
+  str: string,
+  variables: VariableValue,
+  agentsMdContent?: string
+): ResolveDetailedResult {
+  const matches = str.match(/\{([^{}]+)\}/g);
+  if (!matches) return { text: str, varDetails: [] };
+
+  const allVars: VariableValue = { ...variables };
+  try {
+    if (typeof process.cwd === 'function' && !allVars["project:path"]) {
+      allVars["project:path"] = process.cwd();
+    }
+  } catch (e) {}
+
+  let finalText = str;
+  const varDetails: Array<{ id: string; type: string; resolvedTo: string }> = [];
+
+  for (const match of matches) {
+    if (!match.includes(":")) continue;
+
+    const inner = match.slice(1, -1);
+    const parts = inner.split(":");
+
+    if (parts.length >= 2) {
+      const type = parts[parts.length - 1];
+      const id = parts.slice(0, -1).join(":");
+      const key = `${id}:${type}`;
+
+      let resolvedValue: string;
+
+      // Special: {new:line} → newline character
+      if (id === "new" && type === "line") {
+        resolvedValue = "\n";
+      // Special: {agents_md:prompt} → AGENTS.md content
+      } else if (id === "agents_md" && type === "prompt") {
+        resolvedValue = agentsMdContent || "";
+      // Special: {user:prompt} → labelled block
+      } else if (id === "user" && type === "prompt") {
+        const raw = allVars["user:prompt"] ?? "";
+        resolvedValue = `# Original user prompt\n${raw}`;
+      } else if (key in allVars) {
+        resolvedValue = allVars[key];
+      } else if (type === "output") {
+        // Step output not yet available → resolve to empty string
+        resolvedValue = "";
+      } else {
+        // Unresolved variable reference → replace with empty string
+        resolvedValue = "";
+      }
+
+      finalText = finalText.replace(match, resolvedValue);
+      varDetails.push({ id: id, type: type, resolvedTo: resolvedValue });
+    }
+  }
+
+  return { text: finalText, varDetails };
+}
+
+export function injectToolsContext(content: string, tools: string[]): string {
+  const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const toolsValue = tools.length > 0 ? tools.join(", ") : "No tools allowed";
+
+  if (!normalized.startsWith("---")) {
+    return `---\ntools: ${toolsValue}\n---\n\n${normalized}`;
+  }
+
+  const endIndex = normalized.indexOf("\n---", 3);
+  if (endIndex === -1) return content;
+
+  const fmBlock = normalized.slice(4, endIndex);
+  const body = normalized.slice(endIndex + 4).trim();
+
+  const updatedFm = /^tools:/m.test(fmBlock)
+    ? fmBlock.replace(/^tools:.*$/m, `tools: ${toolsValue}`)
+    : fmBlock.trimEnd() + `\ntools: ${toolsValue}`;
+
+  return `---\n${updatedFm}\n---\n\n${body}`;
+}
+
+async function runValidatorScript(scriptPath: string, input: string): Promise<{ exitCode: number; stdout: string }> {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    const proc = spawn("bash", [scriptPath], { cwd: process.cwd() });
+    proc.stdout?.on("data", (d: Buffer) => { stdout += String(d); });
+    proc.stderr?.on("data", (d: Buffer) => { stderr += String(d); });
+    proc.on("close", (code: number | null) => {
+      resolve({ exitCode: code ?? 0, stdout: (stdout + stderr).trim() });
+    });
+    proc.on("error", (err: Error) => {
+      resolve({ exitCode: 1, stdout: err.message });
+    });
+    proc.stdin?.write(input);
+    proc.stdin?.end();
+  });
+}
+
+function findPromptFile(promptName: string, _pipelineFilePath: string): string {
+  if (!promptName.endsWith(".md")) {
+    throw new Error(`Prompt file must end with .md extension`);
+  }
+
+  // Fixed static path from extension location (not derived from pipeline position)
+  const projectPromptsPath = `${process.cwd()}/.pi/prompts/${promptName}`;
+  if (fs.existsSync(projectPromptsPath)) return projectPromptsPath;
+
+  const homePromptsPath = `${process.env.HOME || ""}/.pi/prompts/${promptName}`;
+  if (fs.existsSync(homePromptsPath)) return homePromptsPath;
+
+  // {extension-folder}/prompts/<file>.md — static from extension dir
+  const extensionPromptsPath = `${EXTENSION_BASE_PATH}/prompts/${promptName}`;
+  if (fs.existsSync(extensionPromptsPath)) return extensionPromptsPath;
+
+  throw new Error(`Prompt file not found: ${promptName}`);
+}

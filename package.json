@@ -1,0 +1,25 @@
+{
+  "name": "pi-pipeliner",
+  "version": "0.1.0",
+  "description": "Multi-step, multi-agent pipeline runner extension for the pi coding agent",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "pi-coding-agent",
+    "coding-agent",
+    "pipeline",
+    "automation",
+    "multi-agent"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
