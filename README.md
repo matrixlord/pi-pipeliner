@@ -2,41 +2,6 @@
 
 A pi extension for executing pipelines defined as JSON files. Pipelines chain together prompt steps, python/bash scripts, and loop constructs to automate complex LLM workflows.
 
-## Extension Structure
-
-```
-pipeliner/
-├── index.ts              # Entry point - registers the /pipe command
-├── pipeline/             # Pipeline parsing and types
-│   ├── types.ts          # TypeScript interfaces for pipeline steps
-│   └── parser.ts         # JSON parsing and validation logic
-├── executor/             # Step execution logic
-│   ├── prompt.ts         # Prompt step execution with isolated sessions
-│   ├── loop.ts           # Loop step execution
-│   ├── python.ts         # Python script execution
-│   ├── bash.ts           # Bash script execution
-│   └── executor.ts       # Main orchestration
-├── tests/
-│   ├── parser.test.ts        # parsePipeline function
-│   ├── validation.test.ts    # validatePipeline and file resolution
-│   ├── variables.test.ts     # Variable extraction and replacement logic
-│   ├── debug-logger.test.ts  # Debug log writing behavior
-│   ├── utils.test.ts         # findPipelineFile search order logic
-│   └── report-generator.test.ts# Report output formatting
-└── reporter/             # Report generation
-    └── report.ts         # Final output formatting
-```
-
-## Testing
-
-Run all tests from the pipeliner root directory:
-
-```bash
-cd .pi/extensions/pipeliner && bash run-tests.sh
-```
-
-This auto-finds and runs every `*.test.ts` file under `tests/`. Each test uses native Node.js assertions — no framework setup needed. Tests exit with code 1 on failure, 0 on success.
-
 ## Usage
 
 Register a command `/pipe` that receives arguments:
@@ -459,9 +424,12 @@ After successful validation and execution, a comprehensive structured report is 
 - Loop iterations skipped by input escape condition: resolved input that triggered the skip
 - **Failed pipeline**: `*** PIPELINE FAILED ***` banner, failed step labeled `Prompt Step (FAILED)`, `Status: FAILED — no response from model`
 
-## Critical Rules
+## Testing
 
-- Read pi SDK documentation for proper extension setup before implementing
-- Follow existing patterns in other extensions if they exist
-- An example pipeline JSON is already defined at `pipeliner/pipelines/test_pipeline.example.json`
-- This should be a dynamic extension that doesn't need to know the internal workings of steps — it simply parses the pipeline JSON and executes steps according to their type
+Run all tests from the pipeliner root directory:
+
+```bash
+./run-tests.sh
+```
+
+This auto-finds and runs every `*.test.ts` file under `tests/`. Each test uses native Node.js assertions — no framework setup needed. Tests exit with code 1 on failure, 0 on success.
