@@ -6,14 +6,9 @@ echo ""
 LOG_FILE=$(mktemp)
 trap 'rm -f "$LOG_FILE"' EXIT
 
-# Walk up from .pi to find project root (dir containing .git marker)
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # .pi directory
-while [ "$DIR" != "/" ] && [ ! -d "$DIR/.git" ]; do
-    DIR=$(dirname "$DIR")
-done
-PROJECT_ROOT="$DIR"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-TEST_DIR="${PROJECT_ROOT}/.pi/extensions/pipeliner/tests"
+TEST_DIR="${PROJECT_ROOT}/tests"
 HOOKS="${TEST_DIR}/mocks/hooks.mjs"
 
 for test_file in "$TEST_DIR"/*.test.ts; do

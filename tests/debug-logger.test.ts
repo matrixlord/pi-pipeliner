@@ -1,5 +1,4 @@
 import * as fs from "fs";
-const path = require("path");
 import { initDebugLogger, resetDebugLogger, getLogPath, debugLog, debugLogSection } from "../debug-logger.js";
 
 let passed = 0;
