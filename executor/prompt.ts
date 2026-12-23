@@ -1,7 +1,6 @@
 import type { PromptStep, VariableValue } from "../pipeline/types.js";
-import { extractVariables } from "../pipeline/helpers.js";
+import { extractVariables, resolvePromptPath } from "../pipeline/helpers.js";
 import * as fs from "fs";
-import { dirname, join } from "path";
 import { spawn } from "child_process";
 
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
@@ -18,10 +17,6 @@ const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a r
 const HANDLED_ERROR = "a pi extension handled the prompt, the model was not called";
 const MAX_START_WAIT_MS = 10_000;
 const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
-
-// This file lives one directory below the extension root (executor/prompt.ts),
-// so the extension root is one level up from this file's own directory.
-const EXTENSION_BASE_PATH = dirname(dirname(new URL(import.meta.url).pathname));
 
 export type AssembledPrompt =
   | { escaped: true; output: string; variableResolutions: []; inputResolutions: Array<{ original: string; resolved: string }>; promptUsed: string; timestamp: number }
@@ -653,21 +648,12 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
   });
 }
 
-export function findPromptFile(promptName: string, _pipelineFilePath: string): string {
+export function findPromptFile(promptName: string, pipelineFilePath: string): string {
   if (!promptName.endsWith(".md")) {
     throw new Error(`Prompt file must end with .md extension`);
   }
 
-  // Fixed static path from extension location (not derived from pipeline position)
-  const projectPromptsPath = `${process.cwd()}/.pi/prompts/${promptName}`;
-  if (fs.existsSync(projectPromptsPath)) return projectPromptsPath;
-
-  const homePromptsPath = `${process.env.HOME || ""}/.pi/prompts/${promptName}`;
-  if (fs.existsSync(homePromptsPath)) return homePromptsPath;
-
-  // {extension-folder}/prompts/<file>.md: static from extension dir
-  const extensionPromptsPath = `${EXTENSION_BASE_PATH}/prompts/${promptName}`;
-  if (fs.existsSync(extensionPromptsPath)) return extensionPromptsPath;
-
-  throw new Error(`Prompt file not found: ${promptName}`);
+  const resolvedPath = resolvePromptPath(promptName, pipelineFilePath);
+  if (!fs.existsSync(resolvedPath)) throw new Error(`Prompt file not found: ${promptName}`);
+  return resolvedPath;
 }
