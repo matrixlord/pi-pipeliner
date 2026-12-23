@@ -258,6 +258,32 @@ const summaryLoop = (summary: any) => {
   assert(result.success === true, "summary without path or validator passes validation");
 }
 
+console.log("\nmisspelled variable tests");
+
+const errorsWith = (field: string, text: string): string[] => {
+  const { pipeline, error } = parsePipeline(JSON.stringify([
+    { id: "plan", type: "prompt", path: FIXTURE_PROMPT },
+    { id: "user", type: "prompt", path: FIXTURE_PROMPT },
+    {
+      id: "work", type: "loop", max: 2, outputEscapeCondition: { "dev": "[DONE]" },
+      children: [{ id: "dev", type: "prompt", path: FIXTURE_PROMPT, ...(field === "child append" && { append: text }) }],
+      ...(field === "loop input" && { input: text }),
+    },
+    { id: "show", type: "prompt", path: FIXTURE_PROMPT, ...(!field.includes(" ") && { [field]: text }) },
+  ]));
+  if (!pipeline) throw new Error(error);
+  return validatePipeline(pipeline, BASE_PATH).errors!;
+};
+
+for (const [field, stepId] of [["append", "show"], ["prepend", "show"], ["input", "show"], ["child append", "dev"], ["loop input", "work"]]) {
+  for (const ref of ["{plan:ouput}", "{plan:prompt}", "{work:dev}", "{work:dev:ouput}", "{user:promt}", "{project:pth}", "{agents_md:promt}", "{new:lin}", "{new:output}"]) {
+    const errors = errorsWith(field, `text ${ref}`);
+    assert(errors.length === 1 && errors[0] === `Unknown variable reference ${ref} in step "${stepId}"`, `${ref} in ${field} fails validation`);
+  }
+  const valid = "{user:prompt}{project:path}{agents_md:prompt}{new:line}{plan:output}{work:output}{work:dev:output}{user:output}";
+  assert(errorsWith(field, valid).length === 0, `every documented variable in ${field} passes validation`);
+}
+
 try { fs.rmSync(fixtureRoot, { recursive: true }); } catch (e) {}
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

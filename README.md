@@ -301,7 +301,7 @@ The next step starts only after every `async` step before it has finished. In a 
 - Values are inserted as written. Text in a value that looks like a variable, such as `{plan:output}`, is not filled in
 - A step that has not run yet or was skipped gives an empty text, unless an output [kept from a failed run](#keep-outputs-after-a-failure) exists. A skipped step in a loop always gives an empty text
 - Any `{...}` with a `:` inside is read as a variable, also JSON such as `{"a": "b"}`. Put such text in the prompt file
-- A reference to a step that does not exist is an error before the run. In the `input` of a nested loop it gives an empty text
+- A misspelled variable or a reference to a step that does not exist is an error before the run. In the `input` of a nested loop it gives an empty text
 - In `append` and `prepend`, each value is put between `<input source="...">` and `</input>`, so the model sees where it comes from
 
 ### When a pipeline stops
@@ -410,7 +410,7 @@ The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCon
 
 | Helper | Description |
 |--------|-------------|
-| `validateVariableRefs(text, stepId, errors, allScopedPaths)` | Adds an error for each variable of an unknown step. Use it in `resolve` |
+| `validateVariableRefs(text, stepId, errors, allScopedPaths)` | Adds an error for each unknown variable. Use it in `resolve` |
 | `validateAppendOrPrepend(value, stepId, field, loopId?, stepLabel?)` | Error message or `null` |
 | `validateModelField(value, stepId, loopId?)` | Error message or `null`. Expects `provider/model-id` |
 | `resolvePromptPath(path, basePath)`, `resolveScriptPath(path, basePath)` | Full path of the file. Check that it exists |

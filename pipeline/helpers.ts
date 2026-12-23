@@ -4,10 +4,7 @@ import { fileURLToPath } from "url";
 
 const EXTENSION_BASE_PATH = dirname(dirname(fileURLToPath(import.meta.url)));
 
-export function isBuiltinVariable(id: string): boolean {
-  const first = id.split(":")[0];
-  return first === "user" || first === "project" || first === "agents_md" || first === "new";
-}
+const BUILTIN_VARIABLES = new Set(["user:prompt", "project:path", "agents_md:prompt", "new:line"]);
 
 export function validateVariableRefs(
   str: string | string[],
@@ -19,7 +16,8 @@ export function validateVariableRefs(
   for (const item of items) {
     const vars = extractVariables(item);
     for (const varRef of vars) {
-      if (!isBuiltinVariable(varRef.id) && !allScopedPaths.has(varRef.id)) {
+      const isStepOutput = varRef.type === "output" && allScopedPaths.has(varRef.id);
+      if (!isStepOutput && !BUILTIN_VARIABLES.has(`${varRef.id}:${varRef.type}`)) {
         errors.push(`Unknown variable reference {${varRef.id}:${varRef.type}} in step "${stepId}"`);
       }
     }
