@@ -296,6 +296,7 @@ The next step starts only after every `async` step before it has finished. In a 
 | `{new:line}` | A line break |
 
 - Use them in `append`, `prepend` and `input`. They are not filled in inside prompt files. Step types added by extensions list their own fields
+- Values are inserted as written. Text in a value that looks like a variable, such as `{plan:output}`, is not filled in
 - A step that has not run yet or was skipped gives an empty text, unless an output [kept from a failed run](#keep-outputs-after-a-failure) exists. A skipped step in a loop always gives an empty text
 - Any `{...}` with a `:` inside is read as a variable, also JSON such as `{"a": "b"}`. Put such text in the prompt file
 - A reference to a step that does not exist is an error before the run. In the `input` of a nested loop it gives an empty text

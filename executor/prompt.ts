@@ -528,11 +528,6 @@ export function resolveVariablesInString(
   variables: VariableValue,
   agentsMdContent?: string
 ): string {
-  let result = str;
-
-  const matches = str.match(/\{([^}]+)\}/g);
-  if (!matches) return result;
-
   const allVars: VariableValue = { ...variables };
   try {
     if (typeof process.cwd === 'function' && !allVars["project:path"]) {
@@ -540,50 +535,22 @@ export function resolveVariablesInString(
     }
   } catch (e) {}
 
-  for (const match of matches) {
+  return str.replace(/\{([^}]+)\}/g, (match, key: string) => {
     // Bare placeholders without colon are not resolved here
-    if (!match.includes(":")) continue;
+    if (!key.includes(":")) return match;
 
-    const inner = match.slice(1, -1);
-    const parts = inner.split(":");
+    // Special: {new:line} → newline character
+    if (key === "new:line") return "\n";
 
-    if (parts.length >= 2) {
-      const type = parts[parts.length - 1];
-      const id = parts.slice(0, -1).join(":");
-      const key = `${id}:${type}`;
+    // Special: {agents_md:prompt} → AGENTS.md content
+    if (key === "agents_md:prompt") return agentsMdContent || "";
 
-      // Special: {new:line} → newline character
-      if (id === "new" && type === "line") {
-        result = result.replace(match, "\n");
-        continue;
-      }
+    // Special: {user:prompt} → labelled block
+    if (key === "user:prompt") return `# Original user prompt\n${allVars[key] ?? ""}`;
 
-      // Special: {agents_md:prompt} → AGENTS.md content
-      if (id === "agents_md" && type === "prompt") {
-        result = result.replace(match, () => agentsMdContent || "");
-        continue;
-      }
-
-      // Special: {user:prompt} → labelled block
-      if (id === "user" && type === "prompt") {
-        const raw = allVars["user:prompt"] ?? "";
-        result = result.replace(match, () => `# Original user prompt\n${raw}`);
-        continue;
-      }
-
-      if (key in allVars) {
-        result = result.replace(match, () => allVars[key]);
-      } else if (type === "output" && `${id}:output` in allVars) {
-        // Step output not yet available → resolve to empty string (no error)
-        result = result.replace(match, "");
-      } else {
-        // Unresolved variable reference → replace with empty string
-        result = result.replace(match, "");
-      }
-    }
-  }
-
-  return result;
+    // Unresolved variable reference → replace with empty string
+    return key in allVars ? allVars[key] : "";
+  });
 }
 
 interface ResolveDetailedResult {
@@ -596,9 +563,6 @@ export function resolveVariablesDetailed(
   variables: VariableValue,
   agentsMdContent?: string
 ): ResolveDetailedResult {
-  const matches = str.match(/\{([^{}]+)\}/g);
-  if (!matches) return { text: str, varDetails: [] };
-
   const allVars: VariableValue = { ...variables };
   try {
     if (typeof process.cwd === 'function' && !allVars["project:path"]) {
@@ -606,52 +570,46 @@ export function resolveVariablesDetailed(
     }
   } catch (e) {}
 
-  let finalText = str;
   const varDetails: Array<{ id: string; type: string; resolvedTo: string }> = [];
 
-  for (const match of matches) {
-    if (!match.includes(":")) continue;
+  const text = str.replace(/\{([^{}]+)\}/g, (match, key: string) => {
+    if (!key.includes(":")) return match;
 
-    const inner = match.slice(1, -1);
-    const parts = inner.split(":");
+    const parts = key.split(":");
+    const type = parts[parts.length - 1];
+    const id = parts.slice(0, -1).join(":");
 
-    if (parts.length >= 2) {
-      const type = parts[parts.length - 1];
-      const id = parts.slice(0, -1).join(":");
-      const key = `${id}:${type}`;
+    let resolvedValue: string;
 
-      let resolvedValue: string;
-
-      // Special: {new:line} → newline character
-      if (id === "new" && type === "line") {
-        resolvedValue = "\n";
-      // Special: {agents_md:prompt} → AGENTS.md content
-      } else if (id === "agents_md" && type === "prompt") {
-        resolvedValue = agentsMdContent || "";
-      // Special: {user:prompt} → labelled block
-      } else if (id === "user" && type === "prompt") {
-        const raw = allVars["user:prompt"] ?? "";
-        resolvedValue = `# Original user prompt\n${raw}`;
-      } else if (key in allVars) {
-        resolvedValue = allVars[key];
-      } else if (type === "output") {
-        // Step output not yet available → resolve to empty string
-        resolvedValue = "";
-      } else {
-        // Unresolved variable reference → replace with empty string
-        resolvedValue = "";
-      }
-
-      const isNewLine = id === "new" && type === "line";
-      const wrappedValue = !isNewLine && resolvedValue
-        ? `<input source="${key}">\n${resolvedValue}\n</input>`
-        : resolvedValue;
-      finalText = finalText.replace(match, () => wrappedValue);
-      varDetails.push({ id: id, type: type, resolvedTo: resolvedValue });
+    // Special: {new:line} → newline character
+    if (id === "new" && type === "line") {
+      resolvedValue = "\n";
+    // Special: {agents_md:prompt} → AGENTS.md content
+    } else if (id === "agents_md" && type === "prompt") {
+      resolvedValue = agentsMdContent || "";
+    // Special: {user:prompt} → labelled block
+    } else if (id === "user" && type === "prompt") {
+      const raw = allVars["user:prompt"] ?? "";
+      resolvedValue = `# Original user prompt\n${raw}`;
+    } else if (key in allVars) {
+      resolvedValue = allVars[key];
+    } else if (type === "output") {
+      // Step output not yet available → resolve to empty string
+      resolvedValue = "";
+    } else {
+      // Unresolved variable reference → replace with empty string
+      resolvedValue = "";
     }
-  }
 
-  return { text: finalText, varDetails };
+    const isNewLine = id === "new" && type === "line";
+    const wrappedValue = !isNewLine && resolvedValue
+      ? `<input source="${key}">\n${resolvedValue}\n</input>`
+      : resolvedValue;
+    varDetails.push({ id: id, type: type, resolvedTo: resolvedValue });
+    return wrappedValue;
+  });
+
+  return { text, varDetails };
 }
 
 export function injectToolsContext(content: string, tools: string[]): string {

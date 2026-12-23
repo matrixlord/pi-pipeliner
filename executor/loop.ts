@@ -432,35 +432,10 @@ function resolveLoopInput(inputTemplate: string, variables: VariableValue): stri
     }
   } catch (e) {}
 
-  let result = inputTemplate;
-
-  const matches = inputTemplate.match(/\{([^{}]+)\}/g);
-  if (!matches) return result;
-
-  for (const match of matches) {
-    if (!match.includes(":")) continue;
-
-    const inner = match.slice(1, -1);
-    const parts = inner.split(":");
-
-    if (parts.length >= 2) {
-      const type = parts[parts.length - 1];
-      const id = parts.slice(0, -1).join(":");
-      const key = `${id}:${type}`;
-
-      if (id === "new" && type === "line") {
-        result = result.replace(match, "\n");
-      } else if (id === "agents_md" && type === "prompt") {
-        result = result.replace(match, () => readAgentsMd());
-      } else if (key in allVars) {
-        result = result.replace(match, () => allVars[key]);
-      } else if (type === "output") {
-        result = result.replace(match, "");
-      } else {
-        result = result.replace(match, "");
-      }
-    }
-  }
-
-  return result;
+  return inputTemplate.replace(/\{([^{}]+)\}/g, (match, key: string) => {
+    if (!key.includes(":")) return match;
+    if (key === "new:line") return "\n";
+    if (key === "agents_md:prompt") return readAgentsMd();
+    return key in allVars ? allVars[key] : "";
+  });
 }
