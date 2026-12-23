@@ -222,7 +222,8 @@ export async function executePrompt(
       // Session auto-retry sends agent.continue() to LM Studio before the
       // previous connection closes, causing cascading queued sessions (+N QUEUED).
       // NOTE: this does NOT affect compaction: compaction is a separate code path.
-      session.setAutoRetryEnabled(false);
+      // An override stays in memory: setAutoRetryEnabled() would save it to the user's settings.
+      session.settingsManager.applyOverrides({ retry: { enabled: false } });
 
       // Idle tracking: resolve idlePromise only after the session is fully quiet:
       // no agent run in flight AND no compaction in flight, confirmed for 300 ms.

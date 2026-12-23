@@ -34,6 +34,7 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
   });
 
   trackSessionUsage(session, ctx.usage);
+  session.settingsManager.applyOverrides({ retry: { enabled: false } });
 
   let text = "";
   session.subscribe((event: any) => {

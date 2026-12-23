@@ -9,7 +9,7 @@
 //
 // Tests that need text can set globalThis.__piMock = { replies: [...] }: each
 // prompt() then streams the next reply as a text_delta, and the mock records the
-// session options, the resource loader options, the prompts sent and the dispose
+// session options, the resource loader options, the settings overrides, the prompts sent and the dispose
 // count on the same object. mock.events = [[...], ...] lists extra session events
 // each prompt() emits before agent_end. mock.aborted counts abort() calls. An Error in replies makes that prompt() throw it.
 // mock.handled(message, options, run) returns true when an extension handles that
@@ -19,6 +19,7 @@ export const createAgentSession = async (options) => {
   if (mock) {
     mock.options = options;
     mock.prompts = [];
+    mock.overrides = [];
     mock.disposed = 0;
     mock.aborted ??= 0;
   }
@@ -47,7 +48,7 @@ export const createAgentSession = async (options) => {
       subscribe: (cb) => { listeners.push(cb); },
       dispose: () => { if (mock) mock.disposed++; },
       abort: async () => { if (mock) mock.aborted++; },
-      setAutoRetryEnabled: () => {},
+      settingsManager: { applyOverrides: (overrides) => { mock?.overrides.push(overrides); } },
     },
   };
 };

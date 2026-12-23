@@ -1,9 +1,4 @@
-// Tests for three session-management fixes in prompt.ts:
-//
-//   Fix 1: session.setAutoRetryEnabled(false) called after session creation
-//          prevents cascading +N QUEUED in LM Studio when the SDK's built-in
-//            auto-retry fires agent.continue() before LM Studio closes the
-//            previous streaming connection.
+// Tests for session-management fixes in prompt.ts:
 //
 //   Fix 2: session?.dispose() called in catch block
 //          prevents session leak when createAgentSession or session.prompt() throws.
@@ -23,96 +18,6 @@ function assert(condition: boolean, message: string): void {
   } else { console.error(`  FAIL: ${message}`); failed++; }
 }
 
-// ─── Fix 1: setAutoRetryEnabled(false) called on every created session ────────
-//
-// The session SDK auto-retries on LLM stream errors (LM Studio dropping a long
-// connection) by calling agent.continue() up to maxRetries times. Each call
-// queues a new inference in LM Studio while the previous connection may still
-// be tracked as active: producing +1, +2 QUEUED.
-//
-// Fix: immediately after createAgentSession, call session.setAutoRetryEnabled(false)
-// so stream errors propagate to the catch block and are handled by the pipeliner's
-// own retry loop instead.
-
-console.log("Fix 1: setAutoRetryEnabled(false) called immediately after session creation");
-
-{
-  // Simulate the session object returned by createAgentSession.
-  function makeSession(tracker: { autoRetryDisabledCount: number }) {
-    return {
-      setAutoRetryEnabled(enabled: boolean) {
-        if (enabled === false) tracker.autoRetryDisabledCount++;
-      },
-      subscribe(_handler: any) {},
-      async prompt(_text: string) { return "output"; },
-      dispose() {},
-    };
-  }
-
-  // Simulate the fixed prompt.ts structure: setAutoRetryEnabled(false) is called
-  // right after ({ session } = await createAgentSession(sessionOptions)).
-  async function simulateSessionLifecycle(sessionFactory: () => any): Promise<{ autoRetryDisabledCount: number }> {
-    const tracker = { autoRetryDisabledCount: 0 };
-    const session = sessionFactory();
-    session.setAutoRetryEnabled(false);
-    await session.prompt("test prompt");
-    session.dispose();
-    return tracker;
-  }
-
-  // Verify setAutoRetryEnabled(false) is called for a successful session
-  const tracker = { autoRetryDisabledCount: 0 };
-  const session = makeSession(tracker);
-  session.setAutoRetryEnabled(false);
-  assert(tracker.autoRetryDisabledCount === 1, "setAutoRetryEnabled(false) called once on session creation");
-
-  // Verify it is called with exactly false (not true, which would re-enable retries)
-  const tracker2 = { calls: [] as boolean[] };
-  const session2 = {
-    setAutoRetryEnabled(enabled: boolean) { tracker2.calls.push(enabled); },
-    subscribe(_: any) {}, async prompt(_: string) {}, dispose() {},
-  };
-  session2.setAutoRetryEnabled(false);
-  assert(tracker2.calls.length === 1, "setAutoRetryEnabled called exactly once");
-  assert(tracker2.calls[0] === false, "setAutoRetryEnabled called with false, not true");
-}
-
-// Verify each retry attempt gets its own session with auto-retry disabled.
-console.log("\nFix 1: setAutoRetryEnabled(false) called on each retry attempt's session");
-
-{
-  const disableCalls: number[] = []; // tracks which session index was disabled
-
-  function makeTrackedSession(index: number) {
-    return {
-      setAutoRetryEnabled(enabled: boolean) {
-        if (enabled === false) disableCalls.push(index);
-      },
-      subscribe(_: any) {},
-      async prompt(_: string): Promise<void> {},
-      dispose() {},
-    };
-  }
-
-  // Simulate 3 attempts (attempt 0, 1, 2): each creating its own session.
-  const maxRetries = 2;
-  const responses = ["", "", "final output"]; // first two empty → retry
-  let output = "";
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const session = makeTrackedSession(attempt);
-    session.setAutoRetryEnabled(false);
-    const resp = responses[attempt];
-    session.dispose();
-    if (resp) { output = resp; break; }
-  }
-
-  assert(disableCalls.length === 3, "setAutoRetryEnabled(false) called once per attempt across 3 attempts");
-  assert(disableCalls[0] === 0 && disableCalls[1] === 1 && disableCalls[2] === 2,
-    "each attempt's session had auto-retry disabled (attempt indices: 0, 1, 2)");
-  assert(output === "final output", "retry loop still reaches successful output");
-}
-
 // ─── Fix 2: session?.dispose() called in catch block ─────────────────────────
 //
 // Before the fix, if session.prompt() threw, the catch block broke out of the
@@ -126,7 +31,6 @@ console.log("\nFix 2: session disposed when session.prompt() throws");
   let disposeCalledOnThrow = false;
 
   const session = {
-    setAutoRetryEnabled(_: boolean) {},
     subscribe(_: any) {},
     prompt(_: string): void { throw new Error("stream terminated"); },
     dispose() { disposeCalledOnThrow = true; },
@@ -137,7 +41,6 @@ console.log("\nFix 2: session disposed when session.prompt() throws");
   let sessionRef: typeof session | undefined;
   try {
     sessionRef = session;
-    sessionRef.setAutoRetryEnabled(false);
     sessionRef.prompt("test");
   } catch (_err) {
     sessionRef?.dispose();
@@ -154,7 +57,6 @@ console.log("\nFix 2: session disposed when session.prompt() throws");
   let disposeCount = 0;
 
   const session = {
-    setAutoRetryEnabled(_: boolean) {},
     subscribe(_: any) {},
     prompt(_: string): void {},
     dispose() { disposeCount++; },
@@ -163,7 +65,6 @@ console.log("\nFix 2: session disposed when session.prompt() throws");
   let sessionRef: typeof session | undefined;
   try {
     sessionRef = session;
-    sessionRef.setAutoRetryEnabled(false);
     sessionRef.prompt("test");
     sessionRef.dispose(); // success path: explicit dispose
   } catch (_err) {
