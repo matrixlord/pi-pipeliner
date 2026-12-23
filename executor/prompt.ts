@@ -676,6 +676,7 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     proc.on("error", (err: Error) => {
       resolve({ exitCode: 1, stdout: err.message });
     });
+    proc.stdin?.on("error", () => {});
     proc.stdin?.write(input);
     proc.stdin?.end();
   });
