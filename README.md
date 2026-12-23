@@ -324,6 +324,13 @@ Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload
 
 `--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Every run has its own file, also when several run at the same time. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. When the folder cannot be written, the log is added to `~/.pi/agent/pipeliner-debug.log` instead. The lines of an `async` step are written together when it finishes.
 
+Logs and [saved outputs](#keep-outputs-after-a-failure) can contain your prompts, the models' answers and file contents. To keep them out of git, add these lines to the `.gitignore` in the root of the repository:
+
+```
+**/.pi/logs/
+**/.pi/state/
+```
+
 Token usage looks like this:
 
 ```
