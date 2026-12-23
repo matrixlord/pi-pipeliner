@@ -12,6 +12,7 @@ import type { StepUsage } from "./usage-tracker.js";
 const MAX_VALIDATOR_RETRIES = 10;
 const MAX_LENGTH_CONTINUATIONS = 10;
 const MAX_IDENTICAL_TOOL_CALLS = 10;
+const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 
 // This file lives one directory below the extension root (executor/prompt.ts),
 // so the extension root is one level up from this file's own directory.
@@ -142,6 +143,13 @@ export function assemblePrompt(
   }
 
   return { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath };
+}
+
+async function waitForIdle(idle: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, MAX_WAIT_MS); });
+  await Promise.race([idle, limit]);
+  clearTimeout(timer);
 }
 
 export async function executePrompt(
@@ -327,11 +335,7 @@ export async function executePrompt(
       // Wait for the full cycle: prompt → (overflow → compact → continue)* → idle.
       // session.prompt() resolves as soon as the first agent run ends, which is BEFORE
       // compaction runs (compaction fires in a microtask queued inside _processAgentEvent).
-      const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
-      await Promise.race([
-        idlePromise,
-        new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
-      ]);
+      await waitForIdle(idlePromise);
       if (idleTimer) clearTimeout(idleTimer);
 
       if (toolLoopDetected) {
@@ -363,10 +367,7 @@ export async function executePrompt(
         }
         const rePromptIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt(userPrompt);
-        await Promise.race([
-          rePromptIdlePromise,
-          new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
-        ]);
+        await waitForIdle(rePromptIdlePromise);
         if (idleTimer) clearTimeout(idleTimer);
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
@@ -387,10 +388,7 @@ export async function executePrompt(
         }
         const lengthContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt("(Continue. Focus on your original instructions)");
-        await Promise.race([
-          lengthContIdlePromise,
-          new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
-        ]);
+        await waitForIdle(lengthContIdlePromise);
         if (idleTimer) clearTimeout(idleTimer);
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
@@ -407,7 +405,7 @@ export async function executePrompt(
         }
         const thinkingContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt("(Please write your response)");
-        await Promise.race([thinkingContIdlePromise, new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS))]);
+        await waitForIdle(thinkingContIdlePromise);
         if (idleTimer) clearTimeout(idleTimer);
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
@@ -457,10 +455,7 @@ export async function executePrompt(
           if (idleTimer) clearTimeout(idleTimer);
           const validatorIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
           await session.prompt(vStdout);
-          await Promise.race([
-            validatorIdlePromise,
-            new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
-          ]);
+          await waitForIdle(validatorIdlePromise);
           if (idleTimer) clearTimeout(idleTimer);
           output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
           if (isDebug) {
