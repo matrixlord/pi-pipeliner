@@ -1,15 +1,19 @@
 import * as fs from "fs";
 import * as path from "path";
 import { pathToFileURL } from "url";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { clearExecutors, isValidExecutor, registerExecutor, type ExecutorSource } from "./registry.js";
 import { registerBuiltinExecutors } from "./builtin/index.js";
 
 export const PLUGIN_DIR_PREFIX = "pipeliner-";
+export const PLUGIN_PACKAGE_PREFIX = "pi-pipeliner-";
 const INDEX_CANDIDATES = ["index.ts", "index.js", "index.mjs"];
 
 export interface PluginLocations {
   global: string;
   local: string;
+  globalNpm?: string;
+  localNpm?: string;
 }
 
 export interface LoadedPlugin {
@@ -28,10 +32,12 @@ export function defaultPluginLocations(cwd: string = process.cwd()): PluginLocat
   return {
     global: path.join(process.env.HOME || "", ".pi", "extensions"),
     local: path.join(cwd, ".pi", "extensions"),
+    globalNpm: path.join(getAgentDir(), "npm", "node_modules"),
+    localNpm: path.join(cwd, ".pi", "npm", "node_modules"),
   };
 }
 
-function findPluginEntries(dir: string): string[] {
+function findPluginEntries(dir: string, prefix: string): string[] {
   let names: string[];
   try {
     names = fs.readdirSync(dir).sort();
@@ -40,7 +46,7 @@ function findPluginEntries(dir: string): string[] {
   }
   const entries: string[] = [];
   for (const name of names) {
-    if (!name.startsWith(PLUGIN_DIR_PREFIX)) continue;
+    if (!name.startsWith(prefix)) continue;
     const pluginDir = path.join(dir, name);
     try {
       if (!fs.statSync(pluginDir).isDirectory()) continue;
@@ -57,13 +63,16 @@ export async function loadExecutorPlugins(locations: PluginLocations = defaultPl
   const result: LoadResult = { loaded: [], warnings: [] };
   clearExecutors();
   registerBuiltinExecutors();
-  const sources: Array<[ExecutorSource, string]> = [
-    ["global", locations.global],
-    ["local", locations.local],
+  const sources: Array<[ExecutorSource, string | undefined, string]> = [
+    ["global", locations.globalNpm, PLUGIN_PACKAGE_PREFIX],
+    ["global", locations.global, PLUGIN_DIR_PREFIX],
+    ["local", locations.localNpm, PLUGIN_PACKAGE_PREFIX],
+    ["local", locations.local, PLUGIN_DIR_PREFIX],
   ];
 
-  for (const [source, dir] of sources) {
-    for (const entry of findPluginEntries(dir)) {
+  for (const [source, dir, prefix] of sources) {
+    if (!dir) continue;
+    for (const entry of findPluginEntries(dir, prefix)) {
       let mod: any;
       try {
         mod = await import(pathToFileURL(entry).href);

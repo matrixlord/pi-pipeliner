@@ -57,6 +57,25 @@ console.log("\nlocal overrides global");
   assert(entry.source === "local" && entry.overrides?.source === "global", "override recorded as replacing the global one");
 }
 
+console.log("\nplugins installed with npm are loaded; a plugin directory of the same scope overrides them");
+{
+  const globalNpm = path.join(root, "agent", "npm", "node_modules");
+  const localNpm = path.join(root, "proj", "npm", "node_modules");
+  plugin(globalNpm, "pi-pipeliner-gamma", exec("gamma", "gamma-npm"));
+  plugin(globalNpm, "pi-pipeliner-alpha", exec("alpha", "alpha-npm"));
+  plugin(globalNpm, "pi-pipeliner", exec("core", "core"));
+  plugin(globalNpm, "pipeliner-other", exec("other", "other"));
+  plugin(localNpm, "pi-pipeliner-delta", exec("delta", "delta-npm"));
+  plugin(localNpm, "pi-pipeliner-alpha2", exec("alpha", "alpha-local-npm"));
+  const both = await loadExecutorPlugins({ global: globalDir, local: localDir, globalNpm });
+  assert(both.warnings.length === 0 && (getExecutor("gamma") as any).tag === "gamma-npm", "global npm plugin loaded");
+  assert(both.loaded.find((l) => l.type === "gamma")!.source === "global", "npm plugin recorded as global");
+  assert((getExecutor("alpha") as any).tag === "alpha-global", "plugin directory overrides the npm package");
+  assert(getExecutor("core") === undefined && getExecutor("other") === undefined, "packages without the pi-pipeliner- prefix not loaded");
+  await loadExecutorPlugins({ global: globalDir, local: localDir, globalNpm, localNpm });
+  assert((getExecutor("delta") as any).tag === "delta-npm" && (getExecutor("alpha") as any).tag === "alpha-local-npm", "project npm plugin loaded and overrides the global one");
+}
+
 console.log("\nplugins can override a built-in type; the next load restores built-ins");
 {
   plugin(localDir, "pipeliner-bash2", exec("bash", "custom-bash"));
@@ -109,6 +128,8 @@ console.log("\ndefaultPluginLocations");
   const loc = defaultPluginLocations("/proj");
   assert(loc.local === "/proj/.pi/extensions", "local is {cwd}/.pi/extensions");
   assert(loc.global === `${process.env.HOME}/.pi/extensions`, "global is ~/.pi/extensions");
+  assert(loc.localNpm === "/proj/.pi/npm/node_modules", "local npm is {cwd}/.pi/npm/node_modules");
+  assert(loc.globalNpm === "/tmp/npm/node_modules", "global npm is {agent dir}/npm/node_modules");
 }
 
 console.log("\nisValidExecutor");

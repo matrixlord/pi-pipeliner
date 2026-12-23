@@ -389,11 +389,13 @@ Every step type — `prompt`, `python`, `bash`, `loop` and `wait` included — i
 | Order | Location | Source |
 |-------|----------|--------|
 | 1 | built-ins (`prompt`, `python`, `bash`, `loop`) | `builtin` |
-| 2 | `~/.pi/extensions/pipeliner-*/` | `global` |
-| 3 | `{project-root}/.pi/extensions/pipeliner-*/` | `local` |
+| 2 | `~/.pi/agent/npm/node_modules/pi-pipeliner-*/` (`pi install npm:pi-pipeliner-...`) | `global` |
+| 3 | `~/.pi/extensions/pipeliner-*/` | `global` |
+| 4 | `{project-root}/.pi/npm/node_modules/pi-pipeliner-*/` (`pi install -l npm:pi-pipeliner-...`) | `local` |
+| 5 | `{project-root}/.pi/extensions/pipeliner-*/` | `local` |
 
-- A later registration replaces an earlier one with the same `type`: **local overrides global, global overrides built-in**.
-- Only directories whose name starts with `pipeliner-` are considered, so ordinary pi extensions in the same folders are never imported by the loader.
+- A later registration replaces an earlier one with the same `type`: **local overrides global, global overrides built-in**, and in the same scope a plugin directory overrides an npm package.
+- Only directories whose name starts with `pipeliner-` (npm packages: `pi-pipeliner-`) are considered, so ordinary pi extensions in the same folders are never imported by the loader.
 - The directory must contain `index.ts`, `index.js` or `index.mjs` (checked in that order). The executor is read from the named export `executor`, or the default export if that is itself an executor object.
 - `{project-root}/.pi/extensions/` is also scanned by pi itself, which calls the default export of every extension there. A plugin that lives in a project should therefore also `export default function () {}` (a no-op) next to `export const executor`.
 - Relative imports inside a plugin should use the real file extension (`./args.ts`) — this works both under pi's runtime and under plain Node.
