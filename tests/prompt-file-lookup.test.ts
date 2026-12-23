@@ -1,7 +1,7 @@
 // Verifies that every prompt file the check accepts is also found by the run:
 // imports the real parser.ts and executor.ts with the mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import * as fs from "fs";
 import * as path from "path";

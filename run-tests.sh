@@ -13,14 +13,7 @@ TEST_DIR="${PROJECT_ROOT}/tests"
 HOOKS="${TEST_DIR}/mocks/hooks.mjs"
 
 for test_file in "$TEST_DIR"/*.test.ts; do
-  # Tests that import SDK-dependent source files directly require a module mock loader.
-  # Companion marker: a same-named .loader file next to the test.
-  loader_marker="${test_file%.test.ts}.loader"
-  if [ -f "$loader_marker" ]; then
-    (cd "$PROJECT_ROOT" && node --experimental-loader "$HOOKS" --experimental-strip-types "$test_file" 2>/dev/null) | tee -a "$LOG_FILE"
-  else
-    (cd "$PROJECT_ROOT" && npx tsx "$test_file") | tee -a "$LOG_FILE"
-  fi
+  (cd "$PROJECT_ROOT" && node --no-warnings --experimental-loader "$HOOKS" --experimental-strip-types "$test_file") | tee -a "$LOG_FILE"
   if [ "${PIPESTATUS[0]}" -ne 0 ]; then FAILED_FILES="${FAILED_FILES} $(basename "$test_file")"; fi
 done
 

@@ -2,7 +2,7 @@
 // turned off before its first prompt, without a call that saves pi's settings:
 // imports the real executor.ts with the mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import { executeStep } from "../executor/executor.js";
 import { enterProjectWithPrompt } from "./mocks/project.ts";

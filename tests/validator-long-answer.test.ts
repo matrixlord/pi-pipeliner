@@ -2,7 +2,7 @@
 // when it does not read a long answer: imports the real prompt.ts with the
 // mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import * as fs from "fs";
 import * as os from "os";

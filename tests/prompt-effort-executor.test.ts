@@ -2,7 +2,7 @@
 // thinkingLevel, and is absent when the step has no effort: imports the real
 // executor.ts with the mocked SDK so it catches real wiring bugs.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import { executeStep } from "../executor/executor.js";
 import { enterProjectWithPrompt } from "./mocks/project.ts";

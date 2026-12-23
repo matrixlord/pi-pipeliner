@@ -507,4 +507,4 @@ With `summarize`, a loop can use your type: `"summary": { "type": "shout" }`.
 bash ~/.pi/agent/extensions/pipeliner/run-tests.sh
 ```
 
-Add tests as `tests/<name>.test.ts`. A test that imports files using the pi SDK, or uses top-level `await`, also needs an empty `tests/<name>.loader` file.
+Add tests as `tests/<name>.test.ts`.

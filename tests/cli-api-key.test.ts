@@ -2,7 +2,7 @@
 // given to pi with --api-key, and no model runtime of its own without one:
 // imports the real executor.ts with the mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import { executeStep } from "../executor/executor.js";
 import { enterProjectWithPrompt } from "./mocks/project.ts";

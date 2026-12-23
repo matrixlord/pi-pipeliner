@@ -1,7 +1,7 @@
 // Verifies which tools option a prompt step passes to createAgentSession, also
 // inside a loop: imports the real executor.ts with the mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import { executeStep } from "../executor/executor.js";
 import { enterProjectWithPrompt } from "./mocks/project.ts";

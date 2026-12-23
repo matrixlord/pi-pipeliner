@@ -2,7 +2,7 @@
 // that only exit code 0 is returned as 0, and that a rejection always has a
 // text: imports the real prompt.ts with the mocked SDK.
 //
-// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+// Run via run-tests.sh (requires the mock hooks).
 
 import * as fs from "fs";
 import * as os from "os";
