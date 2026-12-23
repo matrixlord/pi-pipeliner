@@ -28,12 +28,14 @@ console.log("Spinner line shows the pipeline name while steps run");
 `);
   fs.writeFileSync(path.join(dir, ".pi", "pipelines", "spin_test.json"), JSON.stringify([{ id: "pause", type: "pause" }]));
   let handler: any;
-  extension({ registerCommand: (_name: string, cmd: any) => { handler = cmd.handler; } } as any);
+  extension({ on() {}, registerCommand: (_name: string, cmd: any) => { handler = cmd.handler; } } as any);
   const widgets: Array<string[] | undefined> = [];
   const messages: Array<string | undefined> = [];
   const ctx = {
     ui: { notify() {}, setWorkingMessage(message?: string) { messages.push(message); }, setWorkingVisible() {}, setWidget(_key: string, lines: string[] | undefined) { widgets.push(lines); } },
     isIdle: () => true,
+    cwd: dir,
+    isProjectTrusted: () => true,
   };
   const cwd = process.cwd();
   process.chdir(dir);

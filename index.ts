@@ -6,10 +6,13 @@ import { RunningSteps } from "./executor/running-steps.js";
 import { generateReport } from "./reporter/report.js";
 import { loadExecutorPlugins } from "./executor/loader.js";
 import { findPipelineFile } from "./utils.js";
+import { isProjectTrusted, rememberIfPiAsksForTrust } from "./project-trust.js";
 import { initDebugLogger, resetDebugLogger, debugLogSection, debugLog, getLogPath } from "./debug-logger.js";
 import * as fs from "fs";
 
 export default function (pi: ExtensionAPI) {
+  pi.on("session_start", (_event, ctx) => rememberIfPiAsksForTrust(ctx));
+
   pi.registerCommand("pipe", {
     description: "Execute a pipeline from a JSON file",
     handler: async (args, ctx) => {
@@ -35,8 +38,14 @@ export default function (pi: ExtensionAPI) {
       const pipelineName = parts[0];
       const userPrompt = parts.slice(1).join(" ");
 
-      // Find pipeline file using the search order
       const baseDir = process.cwd();
+      if (!isProjectTrusted(ctx, baseDir)) {
+        const errorMsg = `Pipelines run only in trusted projects. To trust ${baseDir}, start pi there, run /trust and restart pi.`;
+        ctx.ui.notify(errorMsg, "error");
+        return { success: false, error: errorMsg };
+      }
+
+      // Find pipeline file using the search order
       let foundPipeline: { path: string; fullPath: string; searchLocations: string[] };
       try {
         foundPipeline = findPipelineFile(pipelineName, baseDir);

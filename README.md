@@ -185,6 +185,8 @@ python3 -m json.tool > /dev/null || { echo "Answer with valid JSON only."; exit 
 
 The project folder is the one you started pi in. When both folders have the file, the project's is used.
 
+Pipelines run only in projects you trust, because a project's files can run code. If pi has not asked you yet, `/pipe` tells you to run `/trust` and restart pi.
+
 A pipeline is a JSON array with at least one step. Before anything runs, the pipeline is checked: fields, prompt files, scripts and references to other steps. If something is wrong, you get the errors and no step runs.
 
 ### Fields for every step

@@ -53,3 +53,14 @@ export const DefaultResourceLoader = class {
 };
 export const formatSkillsForPrompt = () => "";
 export const getAgentDir = () => "/tmp";
+export const hasTrustRequiringProjectResources = (dir) => {
+  const trust = globalThis.__piTrust;
+  return trust ? trust.asked && dir === trust.dir : true;
+};
+export const ProjectTrustStore = class {
+  get(dir) {
+    const trust = globalThis.__piTrust;
+    return dir === trust?.dir ? trust.saved ?? null : true;
+  }
+};
+export const SettingsManager = { create: () => ({ getDefaultProjectTrust: () => globalThis.__piTrust?.fallback ?? "ask" }) };
