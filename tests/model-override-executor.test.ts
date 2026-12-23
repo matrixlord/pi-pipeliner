@@ -8,6 +8,7 @@
 //        ~/.pi/agent/extensions/pipeliner/tests/model-override-executor.test.ts
 
 import { executeStep } from "../executor/executor.js";
+import { enterProjectWithPrompt } from "./mocks/project.ts";
 import { initDebugLogger, resetDebugLogger, getLogPath } from "../debug-logger.js";
 import * as fs from "fs";
 
@@ -19,8 +20,9 @@ function assert(condition: boolean, message: string): void {
   } else { console.error(`  FAIL: ${message}`); failed++; }
 }
 
-// "hello.md" exists at pipeliner/prompts/hello.md (extension prompt search path),
-// and retry: 0 makes a step with no model response fail on the first attempt
+enterProjectWithPrompt("hello.md");
+
+// retry: 0 makes a step with no model response fail on the first attempt
 // (no 10s wait between retries) — the mock session never emits text.
 function makeStep(overrides: Record<string, any> = {}) {
   return { id: "p1", type: "prompt" as const, path: "hello.md", retry: 0, ...overrides };

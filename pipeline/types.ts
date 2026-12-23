@@ -1,8 +1,6 @@
 export type PipelineStep =
   | PromptStep
   | LoopStep
-  | PythonStep
-  | BashStep
   | WaitStep
   | CustomStep;
 
@@ -56,31 +54,6 @@ export interface LoopSummaryConfig {
   [key: string]: any;
 }
 
-export interface PythonStep {
-  id: string;
-  type: "python";
-  command: string;     // The python executable (e.g., "python", "python3")
-  file: string;        // Resolved absolute path of the script set during validation
-  args?: string[];     // Optional additional arguments
-  input?: string;
-  inputEscapeCondition?: string;
-  timeout?: number;
-  async?: boolean;
-  persistOnFailure?: boolean;
-}
-
-export interface BashStep {
-  id: string;
-  type: "bash";
-  command: string;     // The bash executable or inline command (e.g., "bash", "sh", or script path)
-  args?: string[];     // Optional additional arguments
-  input?: string;
-  inputEscapeCondition?: string;
-  timeout?: number;
-  async?: boolean;
-  persistOnFailure?: boolean;
-}
-
 export interface WaitStep {
   id: string;
   type: "wait";
@@ -100,31 +73,6 @@ export interface PromptCallResult {
   selectedPrompt?: string;
   tokenInput?: number;
   tokenOutput?: number;
-  timestamp: number;
-}
-
-export interface PythonCallResult {
-  stepId: string;
-  file?: string;
-  command: string;
-  args?: string[];
-  output: string;
-  exitCode: number;
-  escaped?: true | { reason: string };
-  timedOut?: boolean;
-  inputResolutions?: Array<{ original: string; resolved: string }>;
-  timestamp: number;
-}
-
-export interface BashCallResult {
-  stepId: string;
-  command: string;
-  args?: string[];
-  output: string;
-  exitCode: number;
-  escaped?: true | { reason: string };
-  timedOut?: boolean;
-  inputResolutions?: Array<{ original: string; resolved: string }>;
   timestamp: number;
 }
 
@@ -156,7 +104,7 @@ export interface PromptExecutionResult extends Omit<PromptCallResult, 'output'> 
 }
 
 export interface LoopExecutionResult extends LoopIterationResult {
-  childrenResults: (PromptExecutionResult | PythonCallResult | BashCallResult | LoopExecutionResult)[];
+  childrenResults: (PromptExecutionResult | LoopExecutionResult)[];
 }
 
 export interface CustomExecutionResult {
@@ -172,8 +120,6 @@ export interface CustomExecutionResult {
 
 export type ExecutionStepResult =
   | PromptExecutionResult
-  | PythonCallResult
-  | BashCallResult
   | LoopExecutionResult
   | CustomExecutionResult;
 

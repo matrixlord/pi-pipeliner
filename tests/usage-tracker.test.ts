@@ -18,6 +18,8 @@ function assert(condition: boolean, message: string): void {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pipeliner-usage-"));
 const cwd = process.cwd();
 process.chdir(dir);
+fs.mkdirSync(path.join(dir, ".pi", "prompts"), { recursive: true });
+fs.writeFileSync(path.join(dir, ".pi", "prompts", "hello.md"), "Test prompt");
 const logFile = path.join(dir, "debug.log");
 const usageLines = () => fs.readFileSync(logFile, "utf8").split("\n").filter((l) => l.includes("[usage]")).map((l) => l.replace(/^\[[^\]]+\] /, ""));
 const resetLog = () => fs.writeFileSync(logFile, "");

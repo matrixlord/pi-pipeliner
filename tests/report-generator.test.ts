@@ -15,10 +15,6 @@ const promptResult = {
   promptUsed: "Hello world", variableResolutions: [], selectedPrompt: "/path/prompt.md", timestamp: Date.now(), tokenInput: 100, tokenOutput: 50,
 };
 
-const bashResult = { stepId: "b1", command: "echo hi", args: ["a"], output: "stdout text here\nstderr", exitCode: 0, escaped: undefined, timedOut: false, timestamp: Date.now(), inputResolutions: [] };
-
-const pythonResult = { stepId: "py1", file: "/path/script.py", command: "python3", args: ["x"], output: "script output", exitCode: 0, escaped: true as any, timedOut: false, timestamp: Date.now(), inputResolutions: [{ original: "{s:o}", resolved: "resolved" }] };
-
 const loopResult = { stepId: "loop1", iterations: 3, stoppedBecause: "max_iterations_reached", childrenResults: [], timestamp: Date.now() };
 
 // Test 1: Single prompt step report — output preview shown
@@ -27,19 +23,6 @@ const report1 = generateReport(pipelineExec1);
 assert(report1.includes("Prompt Step"), "report contains Prompt Step label");
 assert(report1.includes("model response text here"), "report shows actual output text (not just length)");
 assert(report1.includes("Output ("), "report uses new Output (N chars): format");
-
-function resultContains(s: string): boolean { return s.length > 0; }
-
-// Test 2: Single bash step report  
-const pipelineExec2 = { pipelinePath: "/test/bash.json", steps: [bashResult as any], totalDurationMs: 100, startTime: Date.now(), endTime: Date.now() };
-const report2 = generateReport(pipelineExec2);
-assert(report2.includes("Bash Step"), "report contains Bash Step label");
-if (typeof resultContains === "boolean") assert(true, "bash step type detection works via exitCode + command presence");
-
-// Test 3: Single python step with escaped flag
-const pipelineExec3 = { pipelinePath: "/test/py.json", steps: [pythonResult as any], totalDurationMs: 200, startTime: Date.now(), endTime: Date.now() };
-const report3 = generateReport(pipelineExec3);
-assert(report3.includes("Python Step"), "report contains Python Step label");
 
 // Test 4: Loop step report  
 const loopChildrenResults = [
@@ -62,13 +45,20 @@ const loopWithOutputEsc = Object.assign({}, typedLoopResult, { stoppedBecause: "
 const report4b = generateReport({ pipelinePath: "/test/loop.json", steps: [loopWithOutputEsc], totalDurationMs: 500, startTime: Date.now(), endTime: Date.now() });
 assert(report4b.includes("output_escape_condition_met"), "loop report shows output_escape_condition_met stoppedBecause value");
 
+// Test 4c: A timed out loop child is marked in the short and in the long children list
+const timedOutChild = { stepId: "iteration_1.slow", output: "partial", timedOut: true, timestamp: Date.now() };
+for (const children of [[timedOutChild], [timedOutChild, ...Array.from({ length: 10 }, (_, i) => ({ stepId: `iteration_${i + 2}.c1`, output: "x", timestamp: Date.now() }))]]) {
+  const report = generateReport({ pipelinePath: "/test/loop.json", steps: [{ ...typedLoopResult, childrenResults: children }], totalDurationMs: 500, startTime: Date.now(), endTime: Date.now() });
+  assert(/Iter 1: slow(: | \()timeout/.test(report), `timed out child shown as timeout with ${children.length} child result(s)`);
+}
+
 // Test 5: Mixed step types in one pipeline
 const mixedPipeline = {
-  pipelinePath: "/test/mixed.json", steps: [promptResult as any, bashResult as any] as any[],
+  pipelinePath: "/test/mixed.json", steps: [promptResult as any, loopResult as any] as any[],
   totalDurationMs: 600, startTime: Date.now(), endTime: Date.now()
 };
 const report5 = generateReport(mixedPipeline);
-assert(report5.includes("Prompt Step"), "mixed pipeline report includes Prompt Step");
+assert(report5.includes("Prompt Step") && report5.includes("Loop Step"), "mixed pipeline report includes Prompt Step and Loop Step");
 
 // Test 6: Report with pipelineInfo metadata
 const pipelineExec6 = { pipelinePath: "/test/p.json", steps: [promptResult as any], totalDurationMs: 100, startTime: Date.now(), endTime: Date.now() };
@@ -80,18 +70,6 @@ assert(report6.includes("Search locations"), "report shows Search locations when
 const emptyPromptResult = { stepId: "p_empty", escaped: undefined, promptUsed: "", variableResolutions: [], timestamp: Date.now(), tokenInput: 0, tokenOutput: 0 };
 const pipelineExec7 = { pipelinePath: "/test/empty.json", steps: [emptyPromptResult as any], totalDurationMs: 10, startTime: Date.now(), endTime: Date.now() };
 try { const report7 = generateReport(pipelineExec7); assert(typeof report7 === "string" && report7.length > 0, "report generated even with empty prompt output"); } catch (e) {}
-
-// Test 8: Timed out bash step reported correctly
-const timedOutBashResult = Object.assign({}, bashResult as any, { timedOut: true });
-timedOutBashResult.exitCode = -1;
-const pipelineExec8 = { pipelinePath: "/test/timeout.json", steps: [timedOutBashResult], totalDurationMs: 5000, startTime: Date.now(), endTime: Date.now() };
-try { const report8 = generateReport(pipelineExec8); assert(typeof report8 === "string" && report8.includes("TIMED OUT"), "timeout bash step reported with TIMED OUT status"); } catch (e) {}
-
-// Test 9: Timed out python step  
-const timedOutPythonResult = Object.assign({}, pythonResult as any, { timedOut: true }) as any;
-timedOutPythonResult.escaped = undefined; // remove escaped to avoid confusion
-const pipelineExec9 = { pipelinePath: "/test/py-timeout.json", steps: [timedOutPythonResult], totalDurationMs: 5000, startTime: Date.now(), endTime: Date.now() };
-try { const report9 = generateReport(pipelineExec9); assert(typeof report9 === "string" && report9.includes("TIMED OUT"), "timeout python step reported with TIMED OUT status"); } catch (e) {}
 
 // Test 10: Report includes duration and timestamps
 const pipelineExec10 = { pipelinePath: "/test/t.json", steps: [promptResult as any], totalDurationMs: 42, startTime: Date.now(), endTime: Date.now() };

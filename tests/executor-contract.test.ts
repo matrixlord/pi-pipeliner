@@ -120,22 +120,32 @@ console.log("\nplugin steps inside loops");
   assert(r2.failed === true && r2.steps[0].stoppedBecause === "child_step_failed", "failed plugin child stops the loop and pipeline");
 }
 
+console.log("\ncheckInputEscape matches the resolved input");
+{
+  registerExecutor({ type: "guarded", async execute(step: any, ctx: any) { return ctx.helpers.checkInputEscape(step, ctx.variables) ?? { stepId: step.id, output: "ran", timestamp: 1 }; } } as any, "local");
+  const guarded = async (inputEscapeCondition: string) => {
+    const parsed = parsePipeline(JSON.stringify([{ id: "g", type: "guarded", input: "a{new:line}b", inputEscapeCondition }]));
+    return (await executePipeline(parsed.pipeline!, "", "/x/p.json", debugCtx())).steps[0] as any;
+  };
+  const skipped = await guarded("a\nb");
+  assert(skipped.escaped === true && skipped.output === "" && skipped.inputResolutions[0].resolved === "a\nb", "step skipped when the resolved input contains the condition");
+  assert((await guarded("{new:line}")).output === "ran", "step runs when only the unresolved input contains it");
+}
+
 console.log("\nreport falls back to a generic block for plugin types without report()");
 {
-  registerExecutor({ type: "quiet", async execute(step: any) { return { stepId: step.id, output: "abc", timestamp: 1 }; } } as any, "local");
+  registerExecutor({ type: "quiet", async execute(step: any) { return { stepId: step.id, command: "run", exitCode: 0, output: "abc", timestamp: 1 }; } } as any, "local");
   const parsed = parsePipeline(JSON.stringify([{ id: "q", type: "quiet" }]));
   const result: any = await executePipeline(parsed.pipeline!, "", "/x/p.json", debugCtx());
   const report = generateReport(result);
   assert(report.includes("quiet Step: q") && report.includes("Output length: 3 characters"), "generic report block");
 }
 
-console.log("\nbuilt-ins still behave: loop validate messages and bash execution");
+console.log("\nbuilt-ins run through the registry");
 {
-  const parsed = parsePipeline(JSON.stringify([{ id: "b", type: "bash", command: "echo", args: ["hi"] }]));
+  const parsed = parsePipeline(JSON.stringify([{ id: "w", type: "wait" }]));
   const result: any = await executePipeline(parsed.pipeline!, "", "/x/p.json", debugCtx());
-  assert(result.steps[0].output === "hi" && result.steps[0].exitCode === 0 && result.steps[0].stepType === "bash", "bash step still runs through the registry");
-  const python = parsePipeline(JSON.stringify([{ id: "p", type: "python", command: "python3" }]));
-  assert(!python.success && python.error!.includes("missing or invalid file"), "python validation unchanged");
+  assert(result.steps[0].noOutput === true && result.steps[0].stepType === "wait", "wait step runs through the registry");
 }
 
 console.log("\nplugin summary hooks are used by loop validation");

@@ -5,6 +5,7 @@ echo ""
 
 LOG_FILE=$(mktemp)
 trap 'rm -f "$LOG_FILE"' EXIT
+FAILED_FILES=""
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -20,6 +21,7 @@ for test_file in "$TEST_DIR"/*.test.ts; do
   else
     (cd "$PROJECT_ROOT" && npx tsx "$test_file") | tee -a "$LOG_FILE"
   fi
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then FAILED_FILES="${FAILED_FILES} $(basename "$test_file")"; fi
 done
 
 TOTAL_PASSED=$(grep -oh '[0-9]* passed' "$LOG_FILE" | grep -o '[0-9]*' | awk '{s+=$1} END {print s}')
@@ -32,4 +34,5 @@ echo ""
 echo "============================="
 echo "Tests done. Total: ${TOTAL_PASSED} passed, ${TOTAL_FAILED} failed"
 
-if [ "$TOTAL_FAILED" -gt 0 ]; then exit 1; fi
+if [ -n "$FAILED_FILES" ]; then echo "Failed files:${FAILED_FILES}"; fi
+if [ -n "$FAILED_FILES" ] || [ "$TOTAL_FAILED" -gt 0 ]; then exit 1; fi

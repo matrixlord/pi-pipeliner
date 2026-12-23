@@ -1,6 +1,17 @@
 # Pipeliner Extension
 
-A pi extension for executing pipelines defined as JSON files. Pipelines chain together prompt steps, python/bash scripts, loop constructs and any custom step type provided by an [executor plugin](#executor-plugins) to automate complex LLM workflows.
+A pi extension for executing pipelines defined as JSON files. Pipelines chain together prompt steps, loop constructs and any custom step type provided by an [executor plugin](#executor-plugins) to automate complex LLM workflows.
+
+Supported natively:
+- [`prompt`](#prompt-step) — runs a prompt file in a pi session
+- [`loop`](#loop-step) — repeats its child steps until their outputs match the escape conditions
+- [`wait`](#wait-step) — waits for the running async steps to finish
+
+Supported through extra extensions:
+- [`bash`](#bash-step-plugin) — runs a shell command or script: [pi-pipeliner-bash](https://github.com/matrixlord/pi-pipeliner-bash)
+- [`claude`](#claude-step-plugin) — runs a prompt file, or a loop summary, through the Claude Code CLI: [pi-pipeliner-claude](https://github.com/matrixlord/pi-pipeliner-claude)
+- [`pipeline`](#pipeline-step-plugin) — runs another pipeline file as one step: [pi-pipeliner-pipeline](https://github.com/matrixlord/pi-pipeliner-pipeline)
+- [`python`](#python-step-plugin) — runs a Python script: [pi-pipeliner-python](https://github.com/matrixlord/pi-pipeliner-python)
 
 ## Testing
 
@@ -14,7 +25,7 @@ This auto-finds and runs every `*.test.ts` file under `tests/`. Each test uses n
 
 A test that imports source files depending on the pi SDK (`@earendil-works/pi-coding-agent`) or that uses top-level `await` needs a companion marker file with the same name and a `.loader` extension (e.g. `executor-contract.loader` next to `executor-contract.test.ts`). Such tests run through `node --experimental-loader tests/mocks/hooks.mjs --experimental-strip-types`, which swaps the SDK for `tests/mocks/pi-coding-agent-mock.mjs`; all other tests run through `tsx`.
 
-The tests for executor plugins and the pi tool bridge of the `claude` step live with the plugin: `cd ~/.pi/extensions/pipeliner-claude && bash run-tests.sh`. The tests of the `pipeline` step live with its plugin: `bash ~/.pi/extensions/pipeliner-pipeline/run-tests.sh`.
+The tests for executor plugins and the pi tool bridge of the `claude` step live with the plugin: `cd ~/.pi/extensions/pipeliner-claude && bash run-tests.sh`. The tests of the `bash`, `pipeline` and `python` steps live with their plugins: `bash ~/.pi/extensions/pipeliner-bash/run-tests.sh`, `bash ~/.pi/extensions/pipeliner-pipeline/run-tests.sh`, `bash ~/.pi/extensions/pipeliner-python/run-tests.sh`.
 
 ## Usage
 
@@ -44,7 +55,7 @@ The spinner line shows the pipeline name:
 When `--debug` flag is present, the extension writes a detailed debug log file to `.pi/logs/pipeliner-debug-{timestamp}-{pipeline name}.log` in your project root. The log contains:
 - Pipeline file path and user prompt at startup
 - The executor plugins that were loaded (type, global/local, file, and which earlier executor they override) and any plugin warnings
-- Full configuration for every step (prompt paths, python/bash commands and args, loop settings)
+- Full configuration for every step (prompt paths, bash/python commands and args, loop settings)
 - The resolved model for every prompt step, whether it's the session default or a step-level `model` override:
   ```
   Prompt "write_code" model: anthropic/claude-sonnet-5 [override]
@@ -206,7 +217,7 @@ Token usage grand total: uncached input=301445, cached input=2532329, cache writ
   - ⚠️ Must have at least one entry. Empty objects `{}` are rejected at parse time.
   - Example: `{ "reviewer": "{{APPROVED}}" }` — exits when the `reviewer` child's output contains `{{APPROVED}}`.
   - Example (multi-key): `{ "plan_review": "{{OK}}", "security_check": "{{SAFE}}" }` — exits only when **both** conditions are met in the same iteration.
-- `children`: Array of steps to execute each iteration. Supports **prompt**, **python**, **bash**, **wait**, **loop** (nested) and any step type provided by an [executor plugin](#executor-plugins).
+- `children`: Array of steps to execute each iteration. Supports **prompt**, **wait**, **loop** (nested) and any step type provided by an [executor plugin](#executor-plugins).
 - A child may set `async: true` to run in the background, and a `wait` child waits for the running async children. See [Async Steps](#async-steps) and [Wait Step](#wait-step).
 - **`summary`** *(optional, object)* — When present, makes an additional model call at the end of each iteration to produce a merged summary of all child outputs plus the previous summary. When absent, no summary is generated and `{loopId:output}` is never set. `{}` enables it with every default. Fields:
   - **`type`** *(optional, string, default `prompt`)* — the executor that runs the summary: `prompt` (a pi session, built in), `claude` (the Claude Code CLI, see [Claude Step](#loop-summaries-with-claude)), or any [executor plugin](#summary-hooks) that implements `summarize`. A type without `summarize` (`python`, `bash`, `loop`, unknown types) is rejected at parse time
@@ -290,49 +301,6 @@ Example structure with a nested loop:
 ```
 If the resolved `{planner:output}` contains `{{NOTHING TO DO}}`, the **entire loop stops** — both developer and reviewer are bypassed for that iteration and all remaining iterations are cancelled. Execution continues with the next step after the loop.
 
-### Python Step
-
-```json
-{
-    "id": "python-name",
-    "type": "python",
-    "command": "<executable>",
-    "file": "<script-path>",
-    "args": ["<arg1>", "<arg2>"],
-    "timeout": 120
-}
-```
-
-- `command` is the Python executable to use (e.g., `"python3"`, `"python"`)
-- `file` is the Python script file path — resolved through the search order below and set during validation
-- `args` is an optional array of arguments to pass to the script
-- Executed via `<command> <file> [args...]`
-- **Variable resolution**: All entries in `args` support variable references, resolved at execution time
-- **`timeout`** *(optional)* — Maximum execution time in seconds. Must be a positive integer. Defaults to `120`. If exceeded, the script is killed and the step is marked as timed out.
-- **`input`** *(optional)* — Resolved separately from `args`; used only for `inputEscapeCondition` checking.
-- **`inputEscapeCondition`** *(optional)* — Skips the entire step if the resolved `input` contains this substring.
-  - ⚠️ Must be a non-empty, non-whitespace string. Empty values are rejected at parse time.
-
-### Bash Step
-
-```json
-{
-    "id": "bash-name",
-    "type": "bash",
-    "command": "<executable-or-script>",
-    "args": ["<arg1>", "<arg2>"],
-    "timeout": 120
-}
-```
-
-- `command` is the bash executable or script path (e.g., `"bash"`, `"hello.sh"`, or a resolved script path)
-- Executed via shell (`shell: true`) with optional args
-- **Variable resolution**: All entries in `args` support variable references, resolved at execution time
-- **`timeout`** *(optional)* — Maximum execution time in seconds. Must be a positive integer. Defaults to `120`.
-- **`input`** *(optional)* — Resolved separately from `args`; used only for `inputEscapeCondition` checking.
-- **`inputEscapeCondition`** *(optional)* — Skips the entire step if the resolved `input` contains this substring.
-  - ⚠️ Must be a non-empty, non-whitespace string. Empty values are rejected at parse time.
-
 ### Async Steps
 
 Any step, top level or loop child, of any type, may set **`async`** *(optional, boolean, default `false`)*. Steps start top to bottom. A step without `async: true` starts only after the step before it finishes. A step with `async: true` starts and runs in the background; the pipeline (or loop) moves on at once. Example, with `s3`, `s4` and `s6` async:
@@ -382,13 +350,13 @@ Top level or in a loop. Before it, every running async step of its scope (the to
 
 ## Executor Plugins
 
-Every step type — `prompt`, `python`, `bash`, `loop` and `wait` included — is implemented by an **executor**. Executors are registered in a registry keyed by the step's `type`. The five built-in executors live in `executor/builtin/`; additional executors are plugins that are autoloaded every time `/pipe` runs, so a pipeline can use any step type a plugin provides.
+Every step type — `prompt`, `loop` and `wait` included — is implemented by an **executor**. Executors are registered in a registry keyed by the step's `type`. The three built-in executors live in `executor/builtin/`; additional executors are plugins that are autoloaded every time `/pipe` runs, so a pipeline can use any step type a plugin provides.
 
 ### Where plugins are loaded from
 
 | Order | Location | Source |
 |-------|----------|--------|
-| 1 | built-ins (`prompt`, `python`, `bash`, `loop`) | `builtin` |
+| 1 | built-ins (`prompt`, `loop`, `wait`) | `builtin` |
 | 2 | `~/.pi/agent/npm/node_modules/pi-pipeliner-*/` (`pi install npm:pi-pipeliner-...`) | `global` |
 | 3 | `~/.pi/extensions/pipeliner-*/` | `global` |
 | 4 | `{project-root}/.pi/npm/node_modules/pi-pipeliner-*/` (`pi install -l npm:pi-pipeliner-...`) | `local` |
@@ -499,6 +467,28 @@ export default function () {}
 { "id": "loud", "type": "shout", "text": "{planner:output}" }
 ```
 
+## Bash Step (plugin)
+
+The `bash` step type runs a shell command or script. It is provided by the [`pi-pipeliner-bash`](https://github.com/matrixlord/pi-pipeliner-bash) executor plugin at `~/.pi/extensions/pipeliner-bash/`.
+
+```json
+{
+    "id": "bash-name",
+    "type": "bash",
+    "command": "<executable-or-script>",
+    "args": ["<arg1>", "<arg2>"],
+    "timeout": 120
+}
+```
+
+- `command` is the bash executable or script path (e.g., `"bash"`, `"hello.sh"`, or a resolved script path)
+- Executed via shell (`shell: true`) with optional args
+- **Variable resolution**: All entries in `args` support variable references, resolved at execution time
+- **`timeout`** *(optional)* — Maximum execution time in seconds. Must be a positive integer. Defaults to `120`.
+- **`input`** *(optional)* — Resolved separately from `args`; used only for `inputEscapeCondition` checking.
+- **`inputEscapeCondition`** *(optional)* — Skips the entire step if the resolved `input` contains this substring.
+  - ⚠️ Must be a non-empty, non-whitespace string. Empty values are rejected at parse time.
+
 ## Claude Step (plugin)
 
 The `claude` step type runs a prompt through the Claude Code CLI (`claude -p`) instead of a pi session. It is provided by the `pipeliner-claude` executor plugin at `~/.pi/extensions/pipeliner-claude/` (see its own `README.md`), not by the pipeliner core, so it needs that directory to exist. Requirements: the `claude` CLI on `PATH`, and a Node.js that provides `module.registerHooks` and runs `.ts` files natively (the tool bridge is a separate Node process; tested with Node 26.10 and Claude Code 2.1.300).
@@ -602,6 +592,31 @@ Execution:
 - A failed inner pipeline fails the step (`failed`, pipeline stops) with `Pipeline "<name>": <inner reason>`
 - Report: `Pipeline Step: <id>` (`— FAILED` / `— SKIPPED`), the pipeline name with its number of steps, the log file and the failure reason
 
+## Python Step (plugin)
+
+The `python` step type runs a Python script. It is provided by the [`pi-pipeliner-python`](https://github.com/matrixlord/pi-pipeliner-python) executor plugin at `~/.pi/extensions/pipeliner-python/`.
+
+```json
+{
+    "id": "python-name",
+    "type": "python",
+    "command": "<executable>",
+    "file": "<script-path>",
+    "args": ["<arg1>", "<arg2>"],
+    "timeout": 120
+}
+```
+
+- `command` is the Python executable to use (e.g., `"python3"`, `"python"`)
+- `file` is the Python script file path — found during [validation](#validation-before-execution) (searched in: project scripts → home scripts → extension scripts)
+- `args` is an optional array of arguments to pass to the script
+- Executed via `<command> <file> [args...]`
+- **Variable resolution**: All entries in `args` support variable references, resolved at execution time
+- **`timeout`** *(optional)* — Maximum execution time in seconds. Must be a positive integer. Defaults to `120`. If exceeded, the script is killed and the step is marked as timed out.
+- **`input`** *(optional)* — Resolved separately from `args`; used only for `inputEscapeCondition` checking.
+- **`inputEscapeCondition`** *(optional)* — Skips the entire step if the resolved `input` contains this substring.
+  - ⚠️ Must be a non-empty, non-whitespace string. Empty values are rejected at parse time.
+
 ## Variable Replacement Options
 
 Pipeline steps support variable replacement using the syntax `{variable-name}`. Variables are resolved at execution time.
@@ -628,9 +643,9 @@ Pipeline steps support variable replacement using the syntax `{variable-name}`. 
 | Step Type | Field(s) | Notes |
 |-----------|----------|-------|
 | **Prompt** | `append`, `prepend`, `input` | `append`/`prepend`: string or array of strings, joined with `\n` before resolution. `input`: resolved and checked against `inputEscapeCondition` only. |
-| **Python** | Every entry in `args`, `input` | `command` is NOT resolved — use a static executable path. `input`: resolved and checked against `inputEscapeCondition` only; not passed to the script. |
-| **Bash** | Every entry in `args`, `input` | Resolved at execution time before the command runs. `input`: resolved and checked against `inputEscapeCondition` only; not passed to the shell. |
+| **Bash** (plugin) | Every entry in `args`, `input` | Resolved at execution time before the command runs. `input`: resolved and checked against `inputEscapeCondition` only; not passed to the shell. |
 | **Claude** (plugin) | `append`, `prepend`, `input` | Same as a Prompt step. |
+| **Python** (plugin) | Every entry in `args`, `input` | `command` is NOT resolved — use a static executable path. `input`: resolved and checked against `inputEscapeCondition` only; not passed to the script. |
 | **Other plugins** | Whatever the executor resolves | Plugins resolve variables through `ctx.helpers.resolveVariables` and declare them to the validator with `ctx.helpers.validateVariableRefs`. |
 
 ### Unresolved Variables
@@ -677,7 +692,7 @@ String `append` with `{new:line}` — equivalent legacy form:
 }
 ```
 
-Python step with variable args:
+Python step (plugin) with variable args:
 ```json
 {
   "id": "run-python",
@@ -688,7 +703,7 @@ Python step with variable args:
 }
 ```
 
-Bash step with variable args:
+Bash step (plugin) with variable args:
 ```json
 {
   "id": "run-bash",
@@ -717,11 +732,9 @@ Each prompt (`"type": "prompt"`) runs with **clean context**:
      If recovery fails or does not apply, or the session throws an error (logged as `model error: ...`), the step retries with a fresh isolated session (default 3 retries, 4 total attempts; see `retry`). If all attempts fail, the step is marked `FAILED` and the pipeline stops. Surfaced in the UI, final report, and debug log.
    - **Validator**: If `validator` is set, the script runs after each model response. On failure, the script's stdout is sent as a new user message in the same session. Up to 10 validator attempts total. If all fail, the step is marked `FAILED` and the pipeline stops.
 2. **Loop type**: At the start of each iteration, resolve `input` and check `inputEscapeCondition`. If matched, the entire loop stops. Otherwise run all children in order (an `async` child runs in the background, see [Async Steps](#async-steps)). After all children complete, check if all `outputEscapeCondition` entries are satisfied simultaneously. If so, the loop exits. A `greedy` loop ends the iteration at the first escape child that misses and reorders the next one (see [Loop Step](#loop-step)). If `max` iterations complete without the condition being met, the pipeline fails.
-3. **Python type**: Resolve `input`, check `inputEscapeCondition` (if set). Then execute script via spawn, capturing stdout and stderr.
-4. **Bash type**: Resolve `input`, check `inputEscapeCondition` (if set). Then execute command via shell, capturing stdout and stderr.
-5. **Plugin types** (e.g. `claude`): dispatched to the executor registered for the step's `type`. A result with `failed: true` stops the pipeline like a failed prompt step; otherwise its `output` becomes `{step-id:output}`. See [Executor Plugins](#executor-plugins) and [Claude Step](#claude-step-plugin).
-6. Steps (and loop children, each iteration) start in declaration order; each waits for the one before it unless that one is `async`. A `wait` step waits for every running async step of its scope. See [Async Steps](#async-steps).
-7. Variable resolution happens at execution time.
+3. **Plugin types** (e.g. `claude`): dispatched to the executor registered for the step's `type`. A result with `failed: true` stops the pipeline like a failed prompt step; otherwise its `output` becomes `{step-id:output}`. See [Executor Plugins](#executor-plugins) and [Claude Step](#claude-step-plugin).
+4. Steps (and loop children, each iteration) start in declaration order; each waits for the one before it unless that one is `async`. A `wait` step waits for every running async step of its scope. See [Async Steps](#async-steps).
+5. Variable resolution happens at execution time.
 
 ## Validation (BEFORE Execution)
 
@@ -736,22 +749,20 @@ When `/pipe` is invoked, the pipeline is validated:
      - `append`, `prepend`, and `input` are validated for unknown variable references
      - `validator`: if present, must be a non-empty string resolving to an existing script file
    - **Loop**: must have `id`, `type: "loop"`, `max` (positive integer), `outputEscapeCondition` (non-empty object mapping child step IDs to non-empty substrings), `children` (non-empty array); optional `isolated` (boolean), `greedy` (boolean)
-     - `children` may contain prompt, python, bash, wait, or nested loop steps — all validated recursively
+     - `children` may contain prompt, wait, plugin, or nested loop steps — all validated recursively
      - All `append`/`prepend`/`input` fields on child prompt steps follow the same rules as top-level prompt steps
-   - **Python**: must have `id`, `type: "python"`, `command`, `file`; optional `args`, `input`, `inputEscapeCondition`, `timeout`
-     - `timeout` must be a positive integer
-   - **Bash**: must have `id`, `type: "bash"`, `command`; optional `args`, `input`, `inputEscapeCondition`, `timeout`
-     - `timeout` must be a positive integer
    - **Wait**: must have `id`, `type: "wait"` and nothing else
    - **Any step**: optional `async` (boolean), `persistOnFailure` (boolean)
+   - **Bash** (plugin): must have `id`, `type: "bash"`, `command`; optional `args`, `input`, `inputEscapeCondition`, `timeout`
+     - `timeout` must be a positive integer
    - **Claude** (plugin): must have `id`, `type: "claude"`, `path`; optional `append`, `prepend`, `input`, `inputEscapeCondition`, `tools`, `model`, `effort`, `retry`, `validator`, `timeout`
      - `effort` must be one of `low`, `medium`, `high`, `xhigh`, `max`; `model` a non-empty string; `retry` and `timeout` positive integers
+   - **Python** (plugin): must have `id`, `type: "python"`, `command`, `file`; optional `args`, `input`, `inputEscapeCondition`, `timeout`
+     - `timeout` must be a positive integer
    - **Other plugin types**: whatever the plugin's `validate` returns
 4. All `id` values must be unique **within the same scope** (sibling steps only). Different scopes (top-level vs. loop children, or children of different loops) may reuse ids.
 5. Prompt file paths must resolve to existing `.md` files (searched in: project prompts → home prompts → extension prompts)
-6. Python `file` paths must resolve to existing scripts (searched in: project scripts → home scripts → extension scripts)
-7. Bash `command`: if it looks like a script path, resolved using the same search order as Python
-8. Plugin steps: the plugin's `resolve` runs (the `claude` step checks its prompt file, validator script, variable references and that every non-built-in entry of `tools` is a tool registered by a pi extension)
+6. Plugin steps: the plugin's `resolve` runs (the `claude` step checks its prompt file, validator script, variable references and that every non-built-in entry of `tools` is a tool registered by a pi extension; the `bash` step's `command`, if it looks like a script path, and the `python` step's `file` must resolve to an existing script, searched in: project scripts → home scripts → extension scripts)
 
 If validation fails, execution stops and all errors are reported.
 
@@ -776,7 +787,7 @@ During execution:
 After successful validation and execution, a comprehensive structured report is produced containing:
 - Pipeline file path and name used
 - All prompt outputs with their IDs and prompts used (after variable resolution)
-- All python/bash outputs (stdout/stderr combined) with script and args
+- All bash/python steps with command, script, args, exit code and output length
 - All claude-step outputs with model, effort, token usage and cost
 - [Token usage](#token-usage) totals per model
 - Loop iteration details (iteration count, why it stopped, running summary if the loop has `summary`)
@@ -790,5 +801,4 @@ After successful validation and execution, a comprehensive structured report is 
 
 - Read pi SDK documentation for proper extension setup before implementing
 - Follow existing patterns in other extensions if they exist
-- An example pipeline JSON is already defined at `pipeliner/pipelines/simple_test.json`
 - This is a dynamic extension that doesn't need to know the internal workings of steps — it parses the pipeline JSON and hands every step to the executor registered for its `type`. New step types are added as executor plugins, never by editing the core

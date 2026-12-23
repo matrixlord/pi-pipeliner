@@ -40,23 +40,7 @@ try {
     process.env.HOME = origHome;
   }
 
-  // Test 3: Extension-level fallback when no project or home file
-  // simple_test.json exists at {extension}/pipelines/simple_test.json
-  const noProjectDir2 = `${tmpRoot}/no-project-2`;
-  fs.mkdirSync(noProjectDir2, { recursive: true });
-  const emptyHome = `${tmpRoot}/empty-home`;
-  fs.mkdirSync(emptyHome, { recursive: true });
-  process.env.HOME = emptyHome;
-
-  try {
-    const extResult = findPipelineFile("simple_test", noProjectDir2);
-    assert(extResult.path === "simple_test.json", "extension-level pipeline found by name");
-    assert(extResult.fullPath.includes("pipeliner/pipelines"), "extension-level pipeline path is from pipeliner extension folder");
-  } finally {
-    process.env.HOME = origHome;
-  }
-
-  // Test 4: Project-level takes priority over home-level when both exist
+  // Test 3: Project-level takes priority over home-level when both exist
   const projWithHomeDir = `${tmpRoot}/proj-home-priority`;
   fs.mkdirSync(`${projWithHomeDir}/.pi/pipelines`, { recursive: true });
   fs.writeFileSync(`${projWithHomeDir}/.pi/pipelines/priority_pipe.json`, "{}");
@@ -72,7 +56,7 @@ try {
     process.env.HOME = origHome;
   }
 
-  // Test 5: Throws Error when pipeline not found in any location
+  // Test 4: Throws Error when pipeline not found in any location
   const noPipelineDir = `${tmpRoot}/no-pipeline`;
   fs.mkdirSync(noPipelineDir, { recursive: true });
   const isolatedHome = `${tmpRoot}/isolated-home`;

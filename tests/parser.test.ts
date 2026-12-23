@@ -22,22 +22,6 @@ let result = parsePipeline(validPromptPipeline);
 assert(result.success === true, "valid prompt pipeline parses successfully");
 if (result.success) assert((result.pipeline![0] as any).id === "step1", "pipeline has correct step id");
 
-const validPythonPipeline = JSON.stringify([
-  { id: "py1", type: "python", command: "python3", file: "script.py" },
-]);
-result = parsePipeline(validPythonPipeline);
-assert(result.success === true, "valid python pipeline parses successfully");
-
-const pythonMissingFile = JSON.stringify([{ id: "py1", type: "python", command: "python3" }]);
-result = parsePipeline(pythonMissingFile);
-assert(result.success === false && result.error!.includes("file"), "python without file fails validation");
-
-const validBashPipeline = JSON.stringify([
-  { id: "bash1", type: "bash", command: "echo hello" },
-]);
-result = parsePipeline(validBashPipeline);
-assert(result.success === true, "valid bash pipeline parses successfully");
-
 const validLoopPipeline = JSON.stringify([
   { id: "loop1", type: "loop", max: 5, outputEscapeCondition: { "child1": "[DONE]" }, children: [{ id: "child1", type: "prompt", path: "test.md" }] },
 ]);
@@ -46,8 +30,7 @@ assert(result.success === true, "valid loop pipeline parses successfully");
 
 const validMixedPipeline = JSON.stringify([
   { id: "p1", type: "prompt", path: "a.md" },
-  { id: "py1", type: "python", command: "python3", file: "script.py" },
-  { id: "b1", type: "bash", command: "echo hi" },
+  { id: "w1", type: "wait" },
 ]);
 result = parsePipeline(validMixedPipeline);
 assert(result.success === true, "mixed step types pipeline parses successfully");
@@ -72,7 +55,7 @@ const invalidType = JSON.stringify([{ id: "s1", type: "invalid_type" }]);
 result = parsePipeline(invalidType);
 assert(result.success === false && result.error!.includes("Invalid"), "invalid step type returns error");
 
-const duplicateIds = '[{"id":"dup","type":"prompt","path":"a.md"},{"id":"dup","type":"bash","command":"x"}]';
+const duplicateIds = '[{"id":"dup","type":"prompt","path":"a.md"},{"id":"dup","type":"wait"}]';
 result = parsePipeline(duplicateIds);
 assert(result.success === false && result.error !== undefined, "duplicate ids at top level detected");
 
@@ -89,7 +72,7 @@ const duplicateLoopChildren = JSON.stringify([
   { id: "top1", type: "prompt", path: "a.md" },
   { id: "loop1", type: "loop", max: 2, outputEscapeCondition: { "child_dup": "[DONE]" }, children: [
     { id: "child_dup", type: "prompt", path: "a.md" },
-    { id: "child_dup", type: "bash", command: "echo hi" },
+    { id: "child_dup", type: "wait" },
   ]},
 ]);
 result = parsePipeline(duplicateLoopChildren);
@@ -213,26 +196,6 @@ const loopNestedWithChildrenOK = JSON.stringify([{ id: "outer", type: "loop", ma
 result = parsePipeline(loopNestedWithChildrenOK);
 assert(result.success === true, "nested prompt child in loop passes parse validation at top level");
 
-const pythonMissingCommand = JSON.stringify([{ id: "py1", type: "python" }]);
-result = parsePipeline(pythonMissingCommand);
-assert(result.success === false, "python without command fails validation");
-
-const bashMissingCommand = JSON.stringify([{ id: "b1", type: "bash" }]);
-result = parsePipeline(bashMissingCommand);
-assert(result.success === false, "bash without command fails validation");
-
-const pythonInvalidTimeoutString = '[{"id":"py1","type":"python","command":"python3","file":"script.py","timeout":"not_a_number"}]';
-result = parsePipeline(pythonInvalidTimeoutString);
-assert(result.success === false && result.error!.includes("positive integer"), "string timeout rejected for python");
-
-const bashInvalidTimeoutZero = JSON.stringify([{ id: "b1", type: "bash", command: "echo hi", timeout: 0 }]);
-result = parsePipeline(bashInvalidTimeoutZero);
-assert(result.success === false && result.error!.includes("positive integer"), "zero timeout rejected for bash");
-
-const pythonValidTimeoutOK = JSON.stringify([{ id: "py1", type: "python", command: "python3", file: "script.py", timeout: 60 }]);
-result = parsePipeline(pythonValidTimeoutOK);
-assert(result.success === true, "valid positive timeout accepted for python");
-
 const promptEmptyInputEscapeCondition = JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", inputEscapeCondition: "" }]);
 result = parsePipeline(promptEmptyInputEscapeCondition);
 assert(result.success === false && result.error!.includes("empty"), "empty inputEscapeCondition rejected for prompt");
@@ -240,14 +203,6 @@ assert(result.success === false && result.error!.includes("empty"), "empty input
 const loopEmptyInputEscapeCond = JSON.stringify([{ id: "l1", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, children: [{ id: "c1", type: "prompt", path: "a.md" }], inputEscapeCondition: "" }]);
 result = parsePipeline(loopEmptyInputEscapeCond);
 assert(result.success === false && result.error!.includes("empty"), "empty inputEscapeCondition rejected for loop");
-
-const pythonValidStepWithAllFieldsOK = JSON.stringify([{ id: "py1", type: "python", command: "python3", file: "/abs/path.py", args: ["a"], timeout: 30, input: "{s:output}", inputEscapeCondition: "@@SKIP" }]);
-result = parsePipeline(pythonValidStepWithAllFieldsOK);
-assert(result.success === true, "python with all valid optional fields parses");
-
-const bashValidStepWithTimeoutAndArgs = JSON.stringify([{ id: "b1", type: "bash", command: "sh -c echo hi", args: ["a"], timeout: 45 }]);
-result = parsePipeline(bashValidStepWithTimeoutAndArgs);
-assert(result.success === true, "bash with optional fields parses");
 
 // tools field on prompt steps
 const promptWithValidTools = JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", tools: ["read", "grep", "find", "ls"] }]);
@@ -355,16 +310,16 @@ const validNestedLoop = JSON.stringify([{
 result = parsePipeline(validNestedLoop);
 assert(result.success === true, "parsePipeline accepts valid nested loop inside a loop");
 
-// IC-13 / S-03: whitespace inputEscapeCondition on Python child inside loop
-const pythonChildWhitespaceInputEsc = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "py1": "[DONE]" },
+// IC-13 / S-03: whitespace inputEscapeCondition on a child inside loop
+const childWhitespaceInputEsc = JSON.stringify([{
+  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "p1": "[DONE]" },
   children: [{
-    id: "py1", type: "python", command: "python3", file: "script.py",
+    id: "p1", type: "prompt", path: "a.md",
     inputEscapeCondition: "   "
   }]
 }]);
-result = parsePipeline(pythonChildWhitespaceInputEsc);
-assert(result.success === false && result.error !== undefined, "parsePipeline rejects whitespace inputEscapeCondition on Python child inside loop");
+result = parsePipeline(childWhitespaceInputEsc);
+assert(result.success === false && result.error !== undefined, "parsePipeline rejects whitespace inputEscapeCondition on a child inside loop");
 
 // F-01: summary object parse-time validation
 console.log("\nF-01 summary object parse tests");
@@ -391,7 +346,7 @@ const rejected: Array<[any, string, string]> = [
   [[], "summary must be an object", "array summary"],
   [null, "summary must be an object", "null summary"],
   [{ type: " " }, "summary.type must be a non-empty string", "blank type"],
-  [{ type: "python" }, 'summary.type "python" has no executor that supports summaries', "type without summarize hook"],
+  [{ type: "wait" }, 'summary.type "wait" has no executor that supports summaries', "type without summarize hook"],
   [{ type: "nope" }, 'summary.type "nope" has no executor that supports summaries', "unknown type"],
   [{ path: "" }, "summary.path must be a non-empty string ending with .md", "empty path"],
   [{ path: "my-summary.txt" }, "summary.path must be a non-empty string ending with .md", "non-.md path"],
@@ -445,7 +400,7 @@ assert(result.success === true, "OEC: single-key object passes parse");
 // Valid multi-key object → passes parse
 const oecMultiKey = JSON.stringify([{
   id: "l1", type: "loop", max: 3, outputEscapeCondition: { "c1": "DONE", "c2": "OK" },
-  children: [{ id: "c1", type: "prompt", path: "a.md" }, { id: "c2", type: "bash", command: "echo hi" }]
+  children: [{ id: "c1", type: "prompt", path: "a.md" }, { id: "c2", type: "prompt", path: "b.md" }]
 }]);
 result = parsePipeline(oecMultiKey);
 assert(result.success === true, "OEC: multi-key object passes parse");
@@ -593,7 +548,7 @@ for (const bad of ["true", 1, null, {}]) {
 }
 for (const step of [
   { id: "p1", type: "prompt", path: "a.md", async: true },
-  { id: "b1", type: "bash", command: "echo", async: false },
+  { id: "p2", type: "prompt", path: "b.md", async: false },
   { id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" }, async: true, children: [{ id: "c1", type: "prompt", path: "a.md" }] },
 ]) {
   assert(parsePipeline(JSON.stringify([step])).success === true, `top-level ${step.type} step with boolean async accepted`);
@@ -622,7 +577,7 @@ assert(result.success === false && result.error!.includes('Wait step "w" in loop
 result = parsePipeline(JSON.stringify([{
   id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
   children: [
-    { id: "a", type: "bash", command: "echo", async: true },
+    { id: "a", type: "prompt", path: "a.md", async: true },
     {
       id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, async: true,
       children: [{ id: "c1", type: "prompt", path: "a.md", async: true }]

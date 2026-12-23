@@ -12,7 +12,7 @@ function assert(condition: boolean, message: string): void {
 console.log("validatePipeline tests");
 
 // Isolated fixture dir for every "existing file" case below. The fixture names
-// are unique (not "hello.md"/"hello.py"/"hello.sh") so resolvePromptPath /
+// are unique (not "hello.md") so resolvePromptPath /
 // resolveScriptPath's project-first search (${process.cwd()}/.pi/prompts,
 // .pi/scripts) never matches the real project's files — resolution falls
 // through to the basePath-relative fallback for prompts (BASE_PATH's
@@ -21,8 +21,6 @@ console.log("validatePipeline tests");
 const fixtureRoot = fs.mkdtempSync(`${process.env.TEMP || "/tmp"}/pipeliner-validation-fixtures-`);
 const FIXTURE_PROMPT = "zz_fixture.md";
 fs.writeFileSync(`${fixtureRoot}/${FIXTURE_PROMPT}`, "# fixture prompt");
-const FIXTURE_PY = `${fixtureRoot}/zz_fixture.py`;
-fs.writeFileSync(FIXTURE_PY, "print('fixture')\n");
 const FIXTURE_SH = `${fixtureRoot}/zz_fixture.sh`;
 fs.writeFileSync(FIXTURE_SH, "#!/bin/bash\necho fixture\n");
 // basePath for every validatePipeline call below — its directory is what the
@@ -31,6 +29,7 @@ const BASE_PATH = `${fixtureRoot}/test.json`;
 
 // Use project-level paths that match resolvePromptPath search order
 const tmpRoot = fs.mkdtempSync(`${process.env.TEMP || "/tmp"}/pipeliner-val-test-`);
+process.on("exit", () => fs.rmSync(tmpRoot, { recursive: true, force: true }));
 const testPromptsDir = `${tmpRoot}/.pi/prompts`;
 fs.mkdirSync(testPromptsDir, { recursive: true });
 fs.writeFileSync(`${testPromptsDir}/val_test.md`, "# validation prompt\nTest content");
@@ -114,42 +113,6 @@ try {
   }
 
   try { fs.unlinkSync(tmpFile); } catch (e) {}
-} catch (e) {}
-
-// Test: Python step — valid structure with an existing script file
-try {
-  // resolveScriptPath has no basePath-relative fallback, so FIXTURE_PY is
-  // passed as an absolute path — resolveScriptPath returns absolute paths as-is
-  const pythonWithExistingScript = JSON.stringify([{ id: "py1", type: "python", command: "python3", file: FIXTURE_PY }]);
-  let parseResultPy = parsePipeline(pythonWithExistingScript);
-  if (parseResultPy.success) {
-    const valPy = validatePipeline(parseResultPy.pipeline!, BASE_PATH);
-    assert(valPy.success === true, "python step with existing script passes validation");
-  }
-
-} catch (e) {}
-
-// Test: Bash command with an existing script file
-try {
-  const bashWithScript = JSON.stringify([{ id: "b1", type: "bash", command: FIXTURE_SH }]);
-  let parseResultBash = parsePipeline(bashWithScript);
-  if (parseResultBash.success) {
-    const valBash = validatePipeline(parseResultBash.pipeline!, BASE_PATH);
-    assert(valBash.success === true, "bash step with existing shell script passes validation");
-  }
-
-} catch (e) {}
-
-// Test: Empty args array is valid for python and bash
-try {
-  const pyWithEmptyArgs = JSON.stringify([{ id: "py1", type: "python", command: "python3", file: FIXTURE_PY, args: [] }]);
-  let parsePy2 = parsePipeline(pyWithEmptyArgs);
-  if (parsePy2.success) {
-    // validatePipeline handles empty/undefined args gracefully — no crash expected
-    const valPy2 = validatePipeline(parsePy2.pipeline!, BASE_PATH);
-    assert(valPy2.errors !== undefined, "python with empty args array produces errors field in validation");
-  }
-
 } catch (e) {}
 
 // C6: input field variable references are validated

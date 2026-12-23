@@ -30,7 +30,7 @@ const exec = (type: string, tag: string, extra = "") =>
 console.log("built-in executors are registered by default");
 {
   const types = listExecutors().map((e) => e.type).sort();
-  assert(JSON.stringify(types) === JSON.stringify(["bash", "loop", "prompt", "python", "wait"]), "prompt, python, bash, loop and wait are registered");
+  assert(JSON.stringify(types) === JSON.stringify(["loop", "prompt", "wait"]), "prompt, loop and wait are registered");
   assert(listExecutors().every((e) => e.source === "builtin"), "all built-ins have source 'builtin'");
 }
 
@@ -78,13 +78,13 @@ console.log("\nplugins installed with npm are loaded; a plugin directory of the 
 
 console.log("\nplugins can override a built-in type; the next load restores built-ins");
 {
-  plugin(localDir, "pipeliner-bash2", exec("bash", "custom-bash"));
+  plugin(localDir, "pipeliner-wait2", exec("wait", "custom-wait"));
   const result = await loadExecutorPlugins({ global: globalDir, local: localDir });
-  assert((getExecutor("bash") as any).tag === "custom-bash", "bash replaced by the plugin");
-  assert(result.loaded.find((l) => l.type === "bash")!.overrides?.source === "builtin", "override of the built-in recorded");
-  fs.rmSync(path.join(localDir, "pipeliner-bash2"), { recursive: true });
+  assert((getExecutor("wait") as any).tag === "custom-wait", "wait replaced by the plugin");
+  assert(result.loaded.find((l) => l.type === "wait")!.overrides?.source === "builtin", "override of the built-in recorded");
+  fs.rmSync(path.join(localDir, "pipeliner-wait2"), { recursive: true });
   await loadExecutorPlugins({ global: globalDir, local: localDir });
-  assert((getExecutor("bash") as any).tag === undefined && getExecutor("bash")!.type === "bash", "built-in bash is back once the plugin is gone");
+  assert((getExecutor("wait") as any).tag === undefined && getExecutor("wait")!.type === "wait", "built-in wait is back once the plugin is gone");
 }
 
 console.log("\ninvalid plugins are skipped with a warning and do not break loading");
@@ -120,7 +120,7 @@ console.log("\nmissing plugin directories are fine");
 {
   const result = await loadExecutorPlugins({ global: path.join(root, "nope1"), local: path.join(root, "nope2") });
   assert(result.loaded.length === 0 && result.warnings.length === 0, "nothing loaded, nothing reported");
-  assert(listExecutors().length === 5, "only the built-ins remain");
+  assert(listExecutors().length === 3, "only the built-ins remain");
 }
 
 console.log("\ndefaultPluginLocations");
@@ -145,7 +145,7 @@ console.log("\nparser uses plugin types only after they are loaded");
   assert(parsePipeline(JSON.stringify([{ id: "a", type: "alpha" }])).success, "plugin step type accepted by parsePipeline");
   await loadExecutorPlugins({ global: path.join(root, "nope1"), local: path.join(root, "nope2") });
   const r = parsePipeline(JSON.stringify([{ id: "a", type: "alpha" }]));
-  assert(!r.success && r.error!.includes("Invalid type") && r.error!.includes("known types: prompt, python, bash, loop"), "unknown type rejected with the list of known types");
+  assert(!r.success && r.error!.includes("Invalid type") && r.error!.includes("known types: prompt, loop, wait"), "unknown type rejected with the list of known types");
 }
 
 fs.rmSync(root, { recursive: true, force: true });

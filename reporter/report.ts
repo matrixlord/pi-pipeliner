@@ -1,7 +1,5 @@
 import type {
   PromptExecutionResult,
-  PythonCallResult,
-  BashCallResult,
   LoopExecutionResult,
   PipelineExecutionResult
 } from "../pipeline/types.js";
@@ -44,9 +42,6 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
     let stepType: string;
     if ("promptUsed" in step && "variableResolutions" in step) {
       stepType = "prompt";
-    } else if ("exitCode" in step && "command" in step) {
-      const s = step as any;
-      stepType = s.file ? "python" : "bash";
     } else if ("iterations" in step && "stoppedBecause" in step) {
       stepType = "loop";
     } else if ((step as any).stepType) {
@@ -115,77 +110,6 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
           for (const vr of promptStep.variableResolutions) {
             lines.push(`    - ${vr.original} -> ${vr.resolved}`);
           }
-        }
-        break;
-      }
-
-      case "python": {
-        const pythonStep = step as PythonCallResult;
-        if ((step as any).escaped !== undefined) {
-          lines.push("Python Step (SKIPPED): " + pythonStep.stepId);
-          const inputRes = (step as any).inputResolutions;
-          if (inputRes && inputRes.length > 0) {
-            for (const ir of inputRes) {
-              lines.push(`  Input: ${JSON.stringify(ir.resolved)} (${ir.resolved.length} chars)`);
-            }
-          } else if (typeof (step as any).escaped === "object" && (step as any).escaped.reason) {
-            lines.push(`  Escape reason: ${(step as any).escaped.reason}`);
-          } else {
-            lines.push("  Reason: Input escape condition matched");
-          }
-        } else {
-          if ((step as any).timedOut) {
-            lines.push("Python Step (TIMED OUT): " + pythonStep.stepId);
-          } else {
-            lines.push("Python Step: " + pythonStep.stepId);
-          }
-          lines.push(`  Timestamp: ${new Date(pythonStep.timestamp).toISOString()}`);
-          if (pythonStep.file) {
-            lines.push(`  File: ${pythonStep.file}`);
-          }
-          lines.push(`  Command: ${pythonStep.command}`);
-          if (pythonStep.args && pythonStep.args.length > 0) {
-            lines.push("  Args: " + pythonStep.args.join(" "));
-          }
-          lines.push(`  Exit code: ${pythonStep.exitCode}`);
-          if ((step as any).timedOut) {
-            lines.push("  Status: Process was killed for exceeding timeout");
-          }
-          lines.push(`  Output length: ${(pythonStep.output || "").length} characters`);
-        }
-        break;
-      }
-
-      case "bash": {
-        const bashStep = step as BashCallResult;
-        if ((step as any).escaped !== undefined) {
-          lines.push("Bash Step (SKIPPED): " + bashStep.stepId);
-          const inputRes = (step as any).inputResolutions;
-          if (inputRes && inputRes.length > 0) {
-            for (const ir of inputRes) {
-              lines.push(`  Input: ${JSON.stringify(ir.resolved)} (${ir.resolved.length} chars)`);
-            }
-          } else if (typeof (step as any).escaped === "object" && (step as any).escaped.reason) {
-            lines.push(`  Escape reason: ${(step as any).escaped.reason}`);
-          } else {
-            lines.push("  Reason: Input escape condition matched");
-          }
-        } else {
-          if ((step as any).timedOut) {
-            lines.push("Bash Step (TIMED OUT): " + bashStep.stepId);
-          } else {
-            lines.push("Bash Step: " + bashStep.stepId);
-          }
-          lines.push(`  Timestamp: ${new Date(bashStep.timestamp).toISOString()}`);
-          lines.push(`  Command: ${bashStep.command}`);
-          if (bashStep.args && bashStep.args.length > 0) {
-            lines.push("  Args: " + bashStep.args.join(" "));
-          }
-          lines.push(`  Exit code: ${bashStep.exitCode}`);
-          if ((step as any).timedOut) {
-            lines.push("  Status: Process was killed for exceeding timeout");
-          }
-          lines.push(`  Output length: ${(bashStep.output || "").length} characters`);
         }
         break;
       }

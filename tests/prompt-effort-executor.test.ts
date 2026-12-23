@@ -5,6 +5,7 @@
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
 
 import { executeStep } from "../executor/executor.js";
+import { enterProjectWithPrompt } from "./mocks/project.ts";
 
 let passed = 0;
 let failed = 0;
@@ -14,7 +15,8 @@ function assert(condition: boolean, message: string): void {
   } else { console.error(`  FAIL: ${message}`); failed++; }
 }
 
-// "hello.md" exists at pipeliner/prompts/hello.md (extension prompt search path).
+enterProjectWithPrompt("hello.md");
+
 function makeStep(overrides: Record<string, any> = {}) {
   return { id: "p1", type: "prompt" as const, path: "hello.md", ...overrides };
 }

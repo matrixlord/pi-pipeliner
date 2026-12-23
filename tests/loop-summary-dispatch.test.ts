@@ -165,3 +165,4 @@ console.log("\nloop with default type uses the built-in prompt summarizer");
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);
