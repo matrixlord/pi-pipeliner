@@ -87,6 +87,41 @@ console.log("\nwithDebugLogFile inside a buffered section writes to its own file
   resetDebugLogger();
 }
 
+console.log("\nunusable log folder: the log goes to the home folder");
+{
+  const home = process.env.HOME;
+  const homeLog = path.join(root, "home", ".pi", "agent", "pipeliner-debug.log");
+  const logs = path.join(root, ".pi", "logs");
+  const start = (name: string) => {
+    resetDebugLogger();
+    initDebugLogger(path.join(root, "pipelines", "main.json"));
+    debugLog(name);
+    return getLogPath();
+  };
+  process.env.HOME = path.join(root, "home");
+  try {
+    fs.chmodSync(logs, 0o555);
+    assert(start("read-only folder") === homeLog && read(homeLog).includes("read-only folder"), "folder is not writable");
+    fs.chmodSync(logs, 0o755);
+    assert(path.dirname(start("writable folder")!) === logs && !read(homeLog).includes("writable folder\n"), "folder is writable again");
+
+    fs.rmSync(logs, { recursive: true });
+    fs.writeFileSync(logs, "");
+    assert(start("plain file") === homeLog && read(homeLog).includes("plain file"), "folder is a file");
+    fs.rmSync(logs);
+
+    fs.chmodSync(path.dirname(logs), 0o555);
+    assert(start("no folder") === homeLog && read(homeLog).includes("no folder"), "folder cannot be created");
+
+    fs.chmodSync(homeLog, 0o444);
+    assert(start("nowhere") === null, "no log path when the home folder is not usable either");
+  } finally {
+    fs.chmodSync(path.dirname(logs), 0o755);
+    if (home === undefined) delete process.env.HOME; else process.env.HOME = home;
+    resetDebugLogger();
+  }
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

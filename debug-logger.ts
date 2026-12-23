@@ -20,15 +20,19 @@ export function initDebugLogger(pipelinePath: string): void {
       const timestamp = new Date(time).toISOString().replace(/[:.]/g, "-");
       logFilePath = path.join(logsDir, `pipeliner-debug-${timestamp}-${path.basename(pipelinePath, ".json")}.log`);
     }
+    fs.appendFileSync(logFilePath, "");
   } catch (err) {
     // Fallback to ~/.pi/agent/pipeliner-debug.log
     const homeLogs = `${process.env.HOME || ""}/.pi/agent`;
+    logFilePath = path.join(homeLogs, "pipeliner-debug.log");
     try {
       if (!fs.existsSync(homeLogs)) {
         fs.mkdirSync(homeLogs, { recursive: true });
       }
-    } catch (e) {}
-    logFilePath = path.join(homeLogs, "pipeliner-debug.log");
+      fs.appendFileSync(logFilePath, "");
+    } catch (e) {
+      logFilePath = null;
+    }
   }
 }
 

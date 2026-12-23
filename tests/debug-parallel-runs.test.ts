@@ -86,7 +86,15 @@ try {
     const logs = path.join(dir, ".pi", "logs");
     fs.rmSync(logs, { recursive: true, force: true });
     fs.writeFileSync(logs, "");
-    assert((await run("--debug one p1")).success === true, "the pipeline still runs");
+    const home = process.env.HOME;
+    process.env.HOME = path.join(dir, "home");
+    try {
+      const result = await run("--debug one p1");
+      assert(result.success === true, "the pipeline still runs");
+      assertOwnLog(result, "one", "p1");
+    } finally {
+      if (home === undefined) delete process.env.HOME; else process.env.HOME = home;
+    }
   }
 } finally {
   process.chdir(cwd);
