@@ -51,7 +51,6 @@ export default function (pi: ExtensionAPI) {
         foundPipeline = findPipelineFile(pipelineName, baseDir);
       } catch (err) {
         ctx.ui.notify((err as Error).message, "error");
-        ctx.ui.setWorkingVisible(false);
         return { success: false, error: (err as Error).message };
       }
 
@@ -61,7 +60,6 @@ export default function (pi: ExtensionAPI) {
       } catch (err) {
         const errorMsg = `Failed to read pipeline file: ${foundPipeline.fullPath}`;
         ctx.ui.notify(errorMsg, "error");
-        ctx.ui.setWorkingVisible(false);
         return { success: false, error: errorMsg };
       }
 
@@ -73,7 +71,6 @@ export default function (pi: ExtensionAPI) {
       const parseResult = parsePipeline(pipelineContent);
       if (!parseResult.success) {
         ctx.ui.notify(`Parse failed: ${parseResult.error}`, "error");
-        ctx.ui.setWorkingVisible(false);
         return { success: false, error: parseResult.error };
       }
 
@@ -84,7 +81,6 @@ export default function (pi: ExtensionAPI) {
           errorMsg += `\n${error}`;
         }
         ctx.ui.notify(errorMsg, "error");
-        ctx.ui.setWorkingVisible(false);
         return { success: false, error: errorMsg };
       }
 
