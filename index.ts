@@ -7,7 +7,7 @@ import { generateReport } from "./reporter/report.js";
 import { loadExecutorPlugins } from "./executor/loader.js";
 import { findPipelineFile } from "./utils.js";
 import { isProjectTrusted, rememberIfPiAsksForTrust } from "./project-trust.js";
-import { initDebugLogger, resetDebugLogger, debugLogSection, debugLog, getLogPath } from "./debug-logger.js";
+import { initDebugLogger, resetDebugLogger, debugLogSection, debugLog, getLogPath, withDebugLogFile } from "./debug-logger.js";
 import * as fs from "fs";
 
 export default function (pi: ExtensionAPI) {
@@ -145,12 +145,13 @@ export default function (pi: ExtensionAPI) {
 
       let executionResult;
       try {
-        executionResult = await executePipeline(
+        const run = () => executePipeline(
           pipelineData,
           userPrompt,
           foundPipeline.fullPath,
           debugCtx
         );
+        executionResult = await (logPath ? withDebugLogFile(logPath, run) : run());
       } finally {
         clearInterval(spinnerInterval);
         updateRunning();

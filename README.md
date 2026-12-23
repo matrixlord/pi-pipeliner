@@ -320,7 +320,7 @@ While a pipeline runs, pi shows the running steps and their time. At the end you
 
 Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload`) does not stop the pipeline. The report appears in the session you are in when it ends.
 
-`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. The lines of an `async` step are written together when it finishes.
+`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Every run has its own file, also when several run at the same time. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. The lines of an `async` step are written together when it finishes.
 
 Token usage looks like this:
 

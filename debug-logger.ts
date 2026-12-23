@@ -16,8 +16,10 @@ export function initDebugLogger(pipelinePath: string): void {
       fs.mkdirSync(logsDir, { recursive: true });
     }
     
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    logFilePath = path.join(logsDir, `pipeliner-debug-${timestamp}-${path.basename(pipelinePath, ".json")}.log`);
+    for (let time = Date.now(); !logFilePath || fs.existsSync(logFilePath); time++) {
+      const timestamp = new Date(time).toISOString().replace(/[:.]/g, "-");
+      logFilePath = path.join(logsDir, `pipeliner-debug-${timestamp}-${path.basename(pipelinePath, ".json")}.log`);
+    }
   } catch (err) {
     // Fallback to ~/.pi/agent/pipeliner-debug.log
     const homeLogs = `${process.env.HOME || ""}/.pi/agent`;
@@ -58,7 +60,11 @@ function currentLogPath(): string | null {
 }
 
 export async function withDebugLogFile<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  } catch (err) {
+    // Silently fail: don't break pipeline execution
+  }
   return logFileOverride.run(filePath, () => debugBuffer.run(undefined, fn));
 }
 
