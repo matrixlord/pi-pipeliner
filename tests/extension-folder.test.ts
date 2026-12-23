@@ -13,7 +13,7 @@ function assert(condition: boolean, message: string): void {
 
 const source = path.dirname(path.dirname(new URL(import.meta.url).pathname));
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pipeliner-extension-folder-")));
-const extension = path.join(root, "extension");
+const extension = path.join(root, "my extension");
 const project = path.join(root, "project");
 const home = path.join(root, "home");
 const write = (file: string) => {

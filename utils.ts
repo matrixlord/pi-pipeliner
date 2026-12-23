@@ -1,7 +1,8 @@
 import * as fs from "fs";
 import { dirname } from "path";
+import { fileURLToPath } from "url";
 
-const EXTENSION_BASE_PATH = dirname(new URL(import.meta.url).pathname);
+const EXTENSION_BASE_PATH = dirname(fileURLToPath(import.meta.url));
 
 export function findPipelineFile(pipelineName: string, baseDir: string): {
   path: string;

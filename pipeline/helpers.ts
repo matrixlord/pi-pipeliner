@@ -1,7 +1,8 @@
 import * as fs from "fs";
 import { dirname } from "path";
+import { fileURLToPath } from "url";
 
-const EXTENSION_BASE_PATH = dirname(dirname(new URL(import.meta.url).pathname));
+const EXTENSION_BASE_PATH = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export function isBuiltinVariable(id: string): boolean {
   const first = id.split(":")[0];
