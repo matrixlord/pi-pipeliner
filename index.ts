@@ -114,10 +114,12 @@ export default function (pi: ExtensionAPI) {
         }
       }
 
+      // Read once: after /new, /resume, /fork or /reload pi makes every ctx access throw
+      const ui = ctx.ui;
       const runningSteps = new RunningSteps();
       const usage = new UsageTracker();
       const debugCtx = {
-        ui: ctx.ui,
+        ui,
         isIdle: () => ctx.isIdle(),
         hasUI: true,
         model: ctx.model,
@@ -133,7 +135,7 @@ export default function (pi: ExtensionAPI) {
       let spinnerTick = 0;
       const updateWidget = () => {
         const line = `${spinnerFrames[spinnerTick % spinnerFrames.length]}  Running pipeline: ${pipelineName}`;
-        ctx.ui.setWidget("pipeline-running", [line]);
+        ui.setWidget("pipeline-running", [line]);
         spinnerTick++;
       };
       let runningText = "";
@@ -141,7 +143,7 @@ export default function (pi: ExtensionAPI) {
         const text = runningSteps.lines().join("\n");
         if (text === runningText) return;
         runningText = text;
-        ctx.ui.notify(text, "info");
+        ui.notify(text, "info");
       };
       updateWidget();
       const spinnerInterval = setInterval(() => { updateWidget(); updateRunning(); }, 80);
@@ -157,8 +159,8 @@ export default function (pi: ExtensionAPI) {
       } finally {
         clearInterval(spinnerInterval);
         updateRunning();
-        ctx.ui.setWidget("pipeline-running", undefined);
-        ctx.ui.setWorkingMessage(undefined);
+        ui.setWidget("pipeline-running", undefined);
+        ui.setWorkingMessage(undefined);
       }
 
       let report = [generateReport(executionResult, foundPipeline), usage.report()].filter(Boolean).join("\n\n");
@@ -169,7 +171,7 @@ export default function (pi: ExtensionAPI) {
 
       // Always display the report via notify (command handlers don't auto-display return values)
       const reportNotifyType = executionResult.failed ? "error" : "info";
-      ctx.ui.notify(`=== Pipeline Execution Report ===\n${report}`, reportNotifyType);
+      ui.notify(`=== Pipeline Execution Report ===\n${report}`, reportNotifyType);
       return { success: !executionResult.failed, report };
     },
   });
