@@ -1,5 +1,5 @@
-// Verifies that the text a validator script prints is returned undamaged:
-// imports the real prompt.ts with the mocked SDK.
+// Verifies that the text a validator script prints is returned undamaged and
+// that only exit code 0 is returned as 0: imports the real prompt.ts with the mocked SDK.
 //
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
 
@@ -18,10 +18,14 @@ function assert(condition: boolean, message: string): void {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "validator-output-"));
 
-async function outputOf(script: string): Promise<string> {
+function run(script: string): Promise<{ exitCode: number; stdout: string }> {
   const file = path.join(dir, "check.sh");
   fs.writeFileSync(file, script);
-  return (await runValidatorScript(file, "answer")).stdout;
+  return runValidatorScript(file, "answer");
+}
+
+async function outputOf(script: string): Promise<string> {
+  return (await run(script)).stdout;
 }
 
 const split = (fd: number) => `printf '\\342\\202' >&${fd}; sleep 0.2; printf '\\254' >&${fd}\n`;
@@ -30,6 +34,17 @@ console.log("Validator output: character split between two chunks");
 
 assert(await outputOf(split(1)) === "€", "kept whole in stdout");
 assert(await outputOf(split(2)) === "€", "kept whole in stderr");
+
+console.log("\nValidator exit code");
+
+{
+  const killed = await run("echo bad; kill -9 $$");
+  assert(killed.exitCode === 1 && killed.stdout === "bad", `killed by a signal: rejected, printed text kept (${killed.exitCode}, ${killed.stdout})`);
+  const crashed = await run("exec python3 -c 'import os; os.abort()'");
+  assert(crashed.exitCode === 1, `crash of a script started with exec: rejected (${crashed.exitCode})`);
+  assert((await run("exit 0")).exitCode === 0, "exit 0 kept");
+  assert((await run("exit 3")).exitCode === 3, "exit 3 kept");
+}
 
 fs.rmSync(dir, { recursive: true, force: true });
 

@@ -100,6 +100,13 @@ console.log("\nsummary validator re-prompts through reply()");
   assert(calls.replies.length === 0, "no reply when the first output passes");
   assert(variables["dev:output"].endsWith("FINAL at once"), "first output stored");
 }
+{
+  const killed = path.join(dir, "killed.sh");
+  fs.writeFileSync(killed, "echo wrong; kill -9 $$\n");
+  reset(["draft"]);
+  await runLoop({ type: "fakesum", validator: killed });
+  assert(calls.replies.length === 9 && calls.replies[0] === "wrong", "every summary rejected when a signal kills the validator");
+}
 
 console.log("\nfailed summary attempts are retried by the core");
 {

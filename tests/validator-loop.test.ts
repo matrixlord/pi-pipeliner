@@ -25,6 +25,7 @@ function script(name: string, content: string): string {
 }
 
 const REJECT = script("reject.sh", "echo wrong; exit 1");
+const KILLED = script("killed.sh", "echo wrong; kill -9 $$");
 const ACCEPT_DONE = script("accept-done.sh", 'grep -q DONE || { echo "say DONE"; exit 1; }');
 
 const check = (overrides: Record<string, any> = {}): any => ({ id: "check", type: "prompt", path: "hello.md", validator: REJECT, ...overrides });
@@ -57,6 +58,14 @@ console.log("rejected step in a loop: loop and pipeline stop");
   assert(result.steps[0].stoppedBecause === "child_step_failed", "exit text in the rejected answer does not end the loop as passed");
   assert(result.steps[0].iterations === 1 && repliesLeft === 20, "10 answers requested, no further round, summary or step");
   assert(notifications.includes(`Loop "work" stopped: ${REASON}`), "notification names the validation, not a missing response");
+}
+
+console.log("\nvalidator killed by a signal: answer rejected");
+
+{
+  const { result, repliesLeft } = await run([check({ validator: KILLED }), after], DONE_30);
+  assert(result.failed === true && result.failReason === 'Step "check" output validation failed after 10 attempts', `pipeline fails with the validation reason (${result.failReason})`);
+  assert(repliesLeft === 20, "10 answers requested, next step not run");
 }
 
 console.log("\nrejected async step in a loop: loop and pipeline stop");

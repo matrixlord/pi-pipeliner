@@ -446,7 +446,7 @@ The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCon
 | `assemblePrompt(step, basePath, variables, isDebug, { injectTools })` | `{ promptUsed, systemPrompt, userPrompt, resolvedPath }` built from `path`, `append` and `prepend`. `promptUsed` is the complete text. When the step must be skipped, the object has `escaped: true` instead: add `stepId` and return it |
 | `findPromptFile(name, basePath)` | Path of a prompt file |
 | `injectToolsContext(text, tools)` | Prompt text with a `tools:` line in its frontmatter |
-| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script |
+| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash |
 | `skillsPrompt(cwd)` | Text that lists the available pi skills |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |
