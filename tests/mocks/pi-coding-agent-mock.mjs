@@ -52,6 +52,12 @@ export const createAgentSession = async (options) => {
     },
   };
 };
+export const ModelRuntime = {
+  create: async () => {
+    const keys = {};
+    return { keys, setRuntimeApiKey: async (provider, key) => { keys[provider] = key; } };
+  },
+};
 export const SessionManager = { inMemory: () => ({}) };
 export const DefaultResourceLoader = class {
   constructor(options) {

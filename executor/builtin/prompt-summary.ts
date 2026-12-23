@@ -1,5 +1,5 @@
 import type { SummaryConfig, SummarizeContext, SummarySession, SummaryValidateContext } from "../registry.js";
-import { resolveModel } from "./model.js";
+import { resolveModel, runtimeWithCliKey } from "./model.js";
 import { trackSessionUsage } from "../session-usage.js";
 import { debugLog } from "../../debug-logger.js";
 
@@ -28,6 +28,7 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
   const { session } = await createAgentSession({
     sessionManager: SessionManager.inMemory(),
     model: resolution.model,
+    modelRuntime: await runtimeWithCliKey(ctx.debugCtx),
     cwd: process.cwd(),
     tools: [],
     ...(config.effort ? { thinkingLevel: config.effort } : {}),

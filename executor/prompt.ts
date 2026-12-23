@@ -6,6 +6,7 @@ import { spawn } from "child_process";
 
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { debugLog } from "../debug-logger.js";
+import { runtimeWithCliKey } from "./builtin/model.js";
 import { trackSessionUsage } from "./session-usage.js";
 import type { StepUsage } from "./usage-tracker.js";
 
@@ -206,6 +207,7 @@ export async function executePrompt(
       const sessionOptions: CreateAgentSessionOptions = {
         sessionManager: SessionManager.inMemory(),
         model,
+        modelRuntime: await runtimeWithCliKey(debugCtx),
         cwd: process.cwd(),
         resourceLoader,
       };
