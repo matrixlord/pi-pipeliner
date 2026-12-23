@@ -170,5 +170,26 @@ assert(!reportLongSummary.includes(longSummary), "full long summary text is not 
 const reportDuration = generateReport({ pipelinePath: "/test/duration.json", steps: [promptResult as any], totalDurationMs: 1981670, startTime: Date.now(), endTime: Date.now() });
 assert(reportDuration.includes("Duration: 33m 2s"), "report shows duration in minutes and seconds");
 
+const reportOf = (step: any) => generateReport({ pipelinePath: "/test/failed.json", steps: [step], failed: true, totalDurationMs: 1, startTime: Date.now(), endTime: Date.now() });
+const loopOf = (children: any[]) => reportOf({ ...loopResult, childrenResults: children });
+const child = (id: string, overrides: any = {}) => ({ stepId: `iteration_1.${id}`, output: "text", timestamp: Date.now(), ...overrides });
+const FAILURES = [{ validatorFailed: true }, { modelFailed: true }, { failed: true }];
+const tenGood = Array.from({ length: 10 }, (_, i) => child(`good${i}`));
+
+for (const failure of FAILURES) {
+  const name = Object.keys(failure)[0];
+  const short = loopOf([child("good"), child("bad", failure)]);
+  assert(short.includes("Iter 1: good: success") && short.includes("Iter 1: bad: failed"), `${name}: loop step listed as failed`);
+  const long = loopOf([...tenGood, child("bad", failure)]);
+  assert(long.includes("Iter 1: good9 (success)") && long.includes("Iter 1: bad (failed)"), `${name}: loop step listed as failed among more than 10`);
+}
+const timedOut = { failed: true, timedOut: true };
+assert(loopOf([child("slow", timedOut)]).includes("Iter 1: slow: timeout") && loopOf([...tenGood, child("slow", timedOut)]).includes("Iter 1: slow (timeout)"), "timed out loop step listed as timeout");
+
+const rejected = reportOf({ ...promptResult, validatorFailed: true });
+assert(rejected.includes("Prompt Step (FAILED): p1") && rejected.includes("model response text here"), "prompt step with rejected answers marked as failed, with its last answer");
+assert(reportOf({ ...promptResult, modelFailed: true }).includes("Prompt Step (FAILED): p1"), "prompt step without a response marked as failed");
+assert(report1.includes("Prompt Step: p1"), "successful prompt step not marked");
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

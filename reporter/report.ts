@@ -6,6 +6,8 @@ import type {
 import { getExecutor } from "../executor/registry.js";
 import { formatDuration } from "../utils.js";
 
+const hasFailed = (result: any): boolean => !!(result.modelFailed || result.validatorFailed || result.failed);
+
 export function generateReport(result: PipelineExecutionResult, pipelineInfo?: { path: string; fullPath: string; searchLocations: string[] }): string {
   const lines: string[] = [];
 
@@ -53,7 +55,7 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
     switch (stepType) {
       case "prompt": {
         const promptStep = step as PromptExecutionResult;
-        if ((promptStep as any).modelFailed) {
+        if (hasFailed(promptStep)) {
           lines.push(`Prompt Step (FAILED): ${promptStep.stepId}`);
         } else {
           lines.push(`Prompt Step: ${promptStep.stepId}`);
@@ -300,7 +302,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
             } else {
               cleanSid = sid.replace(/^iteration_\d+./, "");
             }
-            const statusStr = (resultEntry as any).timedOut ? "timeout" : ((resultEntry as any).output ? "success" : "unknown");
+            const statusStr = (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : ((resultEntry as any).output ? "success" : "unknown");
             lines.push(`    - ${cleanSid} (${statusStr})`);
           } else {
             lines.push(`    - Unknown step in iteration ${iterNum || '?'} (` + ((resultEntry as any).timedOut ? "timeout" : (resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown") + ")");
@@ -349,7 +351,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         } else {
           cleanSid = sid.replace(/^iteration_\d+./, "");
         }
-        lines.push(`    - ${cleanSid}: ${(resultEntry as any).timedOut ? "timeout" : (resultEntry as any).output ? "success" : "(unknown)"}`);
+        lines.push(`    - ${cleanSid}: ${(resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : (resultEntry as any).output ? "success" : "(unknown)"}`);
       } else {
         const statusStr = (resultEntry as any).timedOut ? "timeout" : ((resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown");
         lines.push(`    - Iteration ${iterNum || '?'} (${statusStr})`);
