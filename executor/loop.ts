@@ -146,7 +146,7 @@ export async function executeLoop(
     const settled: any[] = new Array(loop.children.length);
     const outputs: string[] = new Array(loop.children.length);
     const asyncChildren = new AsyncSteps(childScope, isDebug, { one: "Child", many: "child(ren)" });
-    let failure: { child: PipelineStep; reason: string } | undefined;
+    let failure: { reason: string } | undefined;
     let thrown: { error: unknown } | undefined;
     const order = childOrder(loop.children, escapeIds, runFirst);
     const missed = new Set<string>();
@@ -159,10 +159,9 @@ export async function executeLoop(
       const result: any = { ...stepResult, stepId: `iteration_${iteration}.${child.id}` };
       settled[index] = result;
 
-      if (result.modelFailed || result.failed) {
+      if (result.modelFailed || result.validatorFailed || result.failed) {
         failure ??= {
-          child,
-          reason: result.failReason || `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) returned no response from model`,
+          reason: result.failReason || `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) ${result.validatorFailed ? "failed output validation" : "returned no response from model"}`,
         };
         return;
       }
@@ -219,7 +218,7 @@ export async function executeLoop(
       const result = settled[index];
       if (!result) continue;
       childResults.push(result);
-      if (result.modelFailed || result.failed || result.noOutput) continue;
+      if (result.modelFailed || result.validatorFailed || result.failed || result.noOutput) continue;
       ranChildren.push({
         id: loop.children[index].id,
         output: outputs[index],
@@ -231,13 +230,13 @@ export async function executeLoop(
 
     if (thrown) throw thrown.error;
 
-    // Child model failure: return once running async children finish, no summary
+    // Child failure: return once running async children finish, no summary
     if (failure) {
       if (isDebug) {
         debugLog(`[ERROR] Loop "${loop.id}" stopped: ${failure.reason}`);
       }
       if (debugCtx?.ui) {
-        (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: child "${failure.child.id}" failed: no response from model`, "error");
+        (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: ${failure.reason}`, "error");
       }
 
       return {

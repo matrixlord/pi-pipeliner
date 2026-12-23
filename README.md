@@ -219,7 +219,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 - Unknown names in `tools` are ignored
 - The step's output is the model's text after its last tool call
 - An attempt that makes the same tool call 10 times in a row is stopped and counts as failed
-- When the validator rejects 10 answers, the pipeline stops. Inside a loop it does not stop: the last answer becomes the output
+- When the validator rejects 10 answers, the pipeline stops, also inside a loop
 
 ### Loop step
 
@@ -301,7 +301,7 @@ The next step starts only after every `async` step before it has finished. In a 
 
 A pipeline stops as failed when:
 - a prompt step gets no answer after all its attempts, or its model is unknown or has no credentials
-- a validator rejects 10 answers of a prompt step outside a loop
+- the validator of a prompt step rejects 10 answers
 - a loop reaches `max`
 - a step type added by an extension reports a failure
 

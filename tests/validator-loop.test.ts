@@ -1,0 +1,91 @@
+// Verifies that a prompt step whose validator rejects every answer stops the
+// loops around it and the pipeline: imports the real executor.ts with the mocked SDK.
+//
+// Run via run-tests.sh (requires the .loader marker for the mock hooks).
+
+import * as fs from "fs";
+import * as path from "path";
+import { executePipeline } from "../executor/executor.js";
+import { enterProjectWithPrompt } from "./mocks/project.ts";
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition: boolean, message: string): void {
+  if (condition) { console.log(`  PASS: ${message}`); passed++;
+  } else { console.error(`  FAIL: ${message}`); failed++; }
+}
+
+enterProjectWithPrompt("hello.md");
+
+function script(name: string, content: string): string {
+  const file = path.join(process.cwd(), name);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
+const REJECT = script("reject.sh", "echo wrong; exit 1");
+const ACCEPT_DONE = script("accept-done.sh", 'grep -q DONE || { echo "say DONE"; exit 1; }');
+
+const check = (overrides: Record<string, any> = {}): any => ({ id: "check", type: "prompt", path: "hello.md", validator: REJECT, ...overrides });
+const work = (children: any[], overrides: Record<string, any> = {}): any => ({ id: "work", type: "loop", max: 3, outputEscapeCondition: { check: "DONE" }, children, ...overrides });
+const after: any = { id: "after", type: "prompt", path: "hello.md" };
+
+async function run(pipeline: any[], replies: string[]) {
+  const mock: any = { replies: [...replies] };
+  (globalThis as any).__piMock = mock;
+  const notifications: string[] = [];
+  const debugCtx: any = {
+    isDebug: false,
+    model: { id: "default_model", provider: "lmstudio" },
+    modelRegistry: { find: () => undefined, hasConfiguredAuth: () => true },
+    ui: { notify: (message: string) => notifications.push(message), setStatus: () => {}, setWorkingMessage: () => {} },
+  };
+  const result: any = await executePipeline(pipeline, "go", path.join(process.cwd(), "x.json"), debugCtx);
+  delete (globalThis as any).__piMock;
+  return { result, notifications, repliesLeft: mock.replies.length };
+}
+
+const REASON = 'Child step "check" in loop "work" (iteration 1) failed output validation';
+const DONE_30 = Array(30).fill("DONE");
+
+console.log("rejected step in a loop: loop and pipeline stop");
+
+{
+  const { result, notifications, repliesLeft } = await run([work([check()], { summary: {} }), after], DONE_30);
+  assert(result.failed === true && result.failReason === REASON, `pipeline fails with the validation reason (${result.failReason})`);
+  assert(result.steps[0].stoppedBecause === "child_step_failed", "exit text in the rejected answer does not end the loop as passed");
+  assert(result.steps[0].iterations === 1 && repliesLeft === 20, "10 answers requested, no further round, summary or step");
+  assert(notifications.includes(`Loop "work" stopped: ${REASON}`), "notification names the validation, not a missing response");
+}
+
+console.log("\nrejected async step in a loop: loop and pipeline stop");
+
+{
+  const { result } = await run([work([check({ async: true })]), after], DONE_30);
+  assert(result.failed === true && result.failReason === REASON, "pipeline fails with the validation reason");
+}
+
+console.log("\nrejected step in a nested loop: every loop stops");
+
+{
+  const { result } = await run([
+    { id: "outer", type: "loop", max: 3, outputEscapeCondition: { check: "DONE" }, children: [work([check()])] } as any,
+    after,
+  ], DONE_30);
+  assert(result.failed === true && result.failReason === REASON, "pipeline fails with the reason of the inner step");
+  assert(result.steps[0].stoppedBecause === "child_step_failed" && result.steps[0].iterations === 1, "outer loop stops in the same round");
+}
+
+console.log("\nanswer accepted after a rejection: loop continues");
+
+{
+  const { result } = await run([work([check({ validator: ACCEPT_DONE })]), after], ["no", "DONE", "end"]);
+  assert(!result.failed && result.steps[0].stoppedBecause === "output_escape_condition_met", "loop ends on its exit text");
+  assert(result.steps[1].output === "end", "next step runs");
+}
+
+console.log(`\nResults: ${passed} passed, ${failed} failed`);
+// Every case leaves a MAX_WAIT_MS timer running in prompt.ts's Promise.race:
+// exit explicitly so this short-lived test process ends.
+process.exit(failed > 0 ? 1 : 0);
