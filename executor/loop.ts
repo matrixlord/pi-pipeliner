@@ -289,6 +289,7 @@ export async function executeLoop(
           debugLog(`  stored at key: ${childScope}:output`);
         }
       } else {
+        currentSummary = parentVariables[`${childScope}:output`];
         if (isDebug) {
           debugLog(`[WARN] summary model call failed, {${childScope}:output} unchanged`);
         }

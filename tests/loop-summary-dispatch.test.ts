@@ -4,6 +4,7 @@ import * as path from "path";
 import { registerExecutor, isValidExecutor } from "../executor/registry.js";
 import { registerBuiltinExecutors } from "../executor/builtin/index.js";
 import { executeLoop } from "../executor/loop.js";
+import { executeStep } from "../executor/executor.js";
 import { UsageTracker } from "../executor/usage-tracker.js";
 import { summarizeWithPrompt } from "../executor/builtin/prompt-summary.js";
 
@@ -129,6 +130,53 @@ console.log("\nfailed summary attempts are retried by the core");
   assert(calls.disposed === 3, "every attempt disposed");
   assert(variables["dev:output"] === "kept", "variable unchanged after all attempts fail");
   assert(result.stoppedBecause === "output_escape_condition_met" && !result.failed, "failed summary does not fail the loop");
+}
+
+console.log("\nnested loop whose summary fails in a later outer round");
+{
+  const runNested = async (steps: Array<string | Error>, inner: any = {}, innerRounds = 1) => {
+    reset(steps);
+    const read: string[] = [];
+    let works = 0;
+    registerExecutor({
+      type: "fakework",
+      async execute(step: any, ctx: any) {
+        if (step.id === "review") {
+          read.push(ctx.variables["outer:inner:output"]);
+          return { stepId: "review", output: read.length === 2 ? "APPROVED" : "AGAIN", timestamp: Date.now() };
+        }
+        works++;
+        return { stepId: "work", output: works % innerRounds === 0 ? "DONE" : "MORE", timestamp: Date.now() };
+      },
+    } as any, "global");
+    const loop: any = {
+      id: "outer", type: "loop", max: 2, outputEscapeCondition: { review: "APPROVED" },
+      children: [
+        { id: "inner", type: "loop", max: 2, outputEscapeCondition: { work: "DONE" }, summary: { type: "fakesum" }, children: [{ id: "work", type: "fakework" }], ...inner },
+        { id: "review", type: "fakework" },
+      ],
+    };
+    await executeLoop(loop, "/tmp/p.json", {}, { isDebug: false }, executeStep as any, "outer");
+    return read;
+  };
+  const first = "Summary of iterations 1–1. Current iteration: 2.\n\nSUM1";
+  const boom = [new Error("boom"), new Error("boom"), new Error("boom")];
+
+  let read = await runNested(["SUM1", ...boom]);
+  assert(read[0] === first && read[1] === first, "previous summary kept when every attempt fails");
+
+  read = await runNested(["SUM1", "SUM2"]);
+  assert(read[1].endsWith("SUM2"), "new summary replaces the previous one");
+
+  read = await runNested(["SUM1", "SUM2", ...boom, "SUM4"], {}, 2);
+  assert(read[0].endsWith("SUM2") && read[1].endsWith("SUM4"), "summary after a failed round replaces the previous one");
+  assert(calls.summarize[5].prompt.includes("SUM2"), "round after a failed summary continues from the previous one");
+
+  read = await runNested(["SUM1", ...boom], { isolated: true });
+  assert(read[1] === "", "isolated loop does not get the summary of its previous run back");
+
+  read = await runNested(["SUM1"], { input: "{outer:review:output}", inputEscapeCondition: "AGAIN" });
+  assert(read[0] === first && read[1] === "", "skipped loop still gives an empty text");
 }
 
 console.log("\nno summary object: no summary call");
