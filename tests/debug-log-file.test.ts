@@ -61,6 +61,32 @@ console.log("\nconcurrent callbacks and buffered sections write to their own fil
   resetDebugLogger();
 }
 
+console.log("\nwithDebugLogFile inside a buffered section writes to its own file");
+{
+  resetDebugLogger();
+  const e = path.join(root, "logs", "e.log");
+  await withBufferedDebugLog(async () => {
+    await withDebugLogFile(e, async () => {
+      debugLog("inside e");
+      await withBufferedDebugLog(async () => { debugLog("nested buffer e"); });
+    });
+  });
+  assert(read(e).includes("inside e") && read(e).includes("nested buffer e"), "file gets every line without a main log");
+
+  initDebugLogger(path.join(root, "pipelines", "main2.json"));
+  const main = getLogPath()!;
+  const f = path.join(root, "logs", "f.log");
+  await withBufferedDebugLog(async () => {
+    debugLog("buffered before f");
+    await withDebugLogFile(f, async () => { debugLog("inside f"); });
+    debugLog("buffered after f");
+    assert(!read(main).includes("buffered before f"), "lines around the callback stay buffered");
+  });
+  assert(read(f).includes("inside f") && !read(f).includes("buffered"), "file gets only the callback's lines");
+  assert(read(main).includes("buffered before f") && read(main).includes("buffered after f") && !read(main).includes("inside f"), "main log gets only the lines around the callback");
+  resetDebugLogger();
+}
+
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -59,7 +59,7 @@ function currentLogPath(): string | null {
 
 export async function withDebugLogFile<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  return logFileOverride.run(filePath, fn);
+  return logFileOverride.run(filePath, () => debugBuffer.run(undefined, fn));
 }
 
 export function debugLog(message: string): void {
@@ -84,7 +84,7 @@ function writeDebugText(text: string): void {
   }
 }
 
-const debugBuffer = new AsyncLocalStorage<string[]>();
+const debugBuffer = new AsyncLocalStorage<string[] | undefined>();
 
 export async function withBufferedDebugLog<T>(fn: () => Promise<T>): Promise<T> {
   const buffer: string[] = [];

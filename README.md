@@ -447,7 +447,7 @@ The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCon
 | `skillsPrompt(cwd)` | Text that lists the available pi skills |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |
-| `withDebugLogFile(path, fn)` | Sends the log lines of `fn` to another file. Does not work in an `async` step |
+| `withDebugLogFile(path, fn)` | Sends the log lines of `fn` to another file |
 
 `executeStep`, `runValidatorScript`, `skillsPrompt`, `executePipeline` and `withDebugLogFile` return promises: use `await`.
 
