@@ -222,6 +222,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 - The step's output is the model's text after its last tool call
 - An attempt that makes the same tool call 10 times in a row is stopped and counts as failed
 - When a model error cuts an answer off, its text is not used and the attempt counts as failed, also when it answers the validator
+- When a command or another part of a pi extension handles the prompt, for example because it starts with `/deploy`, and the model does not start within 10 seconds, the step fails without a retry. What a validator prints never runs a command
 - When the validator rejects 10 answers, the pipeline stops, also inside a loop
 
 ### Loop step

@@ -51,7 +51,7 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
 
   const send = async (message: string): Promise<string> => {
     text = "";
-    await session.prompt(message);
+    await session.prompt(message, { expandPromptTemplates: false });
     return text.trim();
   };
 

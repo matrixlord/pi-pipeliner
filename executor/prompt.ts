@@ -14,6 +14,8 @@ const REJECTED_WITHOUT_TEXT = "Your answer was rejected by a validation script. 
 const MAX_LENGTH_CONTINUATIONS = 10;
 const MAX_IDENTICAL_TOOL_CALLS = 10;
 const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a row`;
+const HANDLED_ERROR = "a pi extension handled the prompt, the model was not called";
+const MAX_START_WAIT_MS = 10_000;
 const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 
 // This file lives one directory below the extension root (executor/prompt.ts),
@@ -227,19 +229,31 @@ export async function executePrompt(
       // The 300 ms window handles the race where compaction_start fires in a microtask
       // immediately after agent_end (before any macrotask). Without the window, we
       // would falsely declare idle and dispose the session mid-compaction.
+      // A prompt handled by an extension command or input handler may start no agent run,
+      // or start one a little later: until agent_start the window is MAX_START_WAIT_MS.
       let isAgentRunning = false;
+      let agentStarted = false;
       let isCompactionRunning = false;
       let idleTimer: ReturnType<typeof setTimeout> | undefined;
       let resolveIdle!: () => void;
-      const idlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
 
       const confirmIdle = () => {
         if (idleTimer) clearTimeout(idleTimer);
         if (!isAgentRunning && !isCompactionRunning) {
           idleTimer = setTimeout(() => {
             if (!isAgentRunning && !isCompactionRunning) resolveIdle();
-          }, 300);
+          }, agentStarted ? 300 : MAX_START_WAIT_MS);
         }
+      };
+
+      const sendPrompt = async (text: string, options?: { expandPromptTemplates: boolean }) => {
+        agentStarted = false;
+        const idlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
+        await session.prompt(text, options);
+        if (!agentStarted) confirmIdle();
+        await waitForIdle(idlePromise);
+        if (idleTimer) clearTimeout(idleTimer);
+        if (!agentStarted) throw new Error(HANDLED_ERROR);
       };
 
       // Collect streaming text via events (non-blocking, TUI-safe).
@@ -257,6 +271,7 @@ export async function executePrompt(
         // --- idle state machine ---
         if (event.type === "agent_start") {
           isAgentRunning = true;
+          agentStarted = true;
           if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
         } else if (event.type === "agent_end") {
           isAgentRunning = false;
@@ -334,13 +349,10 @@ export async function executePrompt(
       });
 
       // Send prompt and wait for completion (proper SDK method)
-      await session.prompt(userPrompt);
-
       // Wait for the full cycle: prompt → (overflow → compact → continue)* → idle.
       // session.prompt() resolves as soon as the first agent run ends, which is BEFORE
       // compaction runs (compaction fires in a microtask queued inside _processAgentEvent).
-      await waitForIdle(idlePromise);
-      if (idleTimer) clearTimeout(idleTimer);
+      await sendPrompt(userPrompt);
 
       if (toolLoopDetected) {
         session.dispose();
@@ -369,10 +381,7 @@ export async function executePrompt(
         if (isDebug) {
           debugLog(`  [session] compaction_end: threshold compaction succeeded, re-prompting compacted session`);
         }
-        const rePromptIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
-        await session.prompt(userPrompt);
-        await waitForIdle(rePromptIdlePromise);
-        if (idleTimer) clearTimeout(idleTimer);
+        await sendPrompt(userPrompt);
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
 
@@ -390,10 +399,7 @@ export async function executePrompt(
         if (isDebug) {
           debugLog(`  [session] stopReason=length with no output, sending continuation (${lengthContinuationCount}/${MAX_LENGTH_CONTINUATIONS})`);
         }
-        const lengthContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
-        await session.prompt("(Continue. Focus on your original instructions)");
-        await waitForIdle(lengthContIdlePromise);
-        if (idleTimer) clearTimeout(idleTimer);
+        await sendPrompt("(Continue. Focus on your original instructions)");
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
 
@@ -407,10 +413,7 @@ export async function executePrompt(
         if (isDebug) {
           debugLog(`  [session] stopReason=stop with thinking-only output (${lastOutputTokens} tokens), sending continuation`);
         }
-        const thinkingContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
-        await session.prompt("(Please write your response)");
-        await waitForIdle(thinkingContIdlePromise);
-        if (idleTimer) clearTimeout(idleTimer);
+        await sendPrompt("(Please write your response)");
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
 
@@ -459,10 +462,7 @@ export async function executePrompt(
           successfulCompaction = false;
           lastToolCallKey = "";
           if (idleTimer) clearTimeout(idleTimer);
-          const validatorIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
-          await session.prompt(vStdout);
-          await waitForIdle(validatorIdlePromise);
-          if (idleTimer) clearTimeout(idleTimer);
+          await sendPrompt(vStdout, { expandPromptTemplates: false });
           if (toolLoopDetected || lastStopReason === "error") break;
           output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
           if (isDebug) {
@@ -499,7 +499,7 @@ export async function executePrompt(
       if (isDebug) {
         debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: model error: ${errMsg}`);
       }
-      if (attempt === maxRetries) {
+      if (attempt === maxRetries || errMsg === HANDLED_ERROR) {
         return { output: `(model error: ${errMsg})`, modelFailed: true, modelError: errMsg, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
       }
     }

@@ -177,6 +177,23 @@ console.log("\nloop with default type uses the built-in prompt summarizer");
   delete (globalThis as any).__piMock;
 }
 
+console.log("\nsummary validator text that looks like a command is sent to the model");
+{
+  const command = path.join(dir, "command.sh");
+  fs.writeFileSync(command, 'grep -q FINAL || { echo "/deploy is wrong"; exit 1; }\n');
+  let commands = 0;
+  const mock: any = {
+    replies: ["draft", "FINAL"],
+    handled: (message: string, options: any) => options?.expandPromptTemplates !== false && message.startsWith("/deploy ") && ++commands > 0,
+  };
+  (globalThis as any).__piMock = mock;
+  const { variables } = await runLoop({ validator: command });
+  assert(commands === 0, `command not run (${commands})`);
+  assert(mock.prompts.length === 2 && mock.prompts[1] === "/deploy is wrong", "validator text reaches the model");
+  assert(variables["dev:output"]?.endsWith("FINAL") === true, "corrected summary stored");
+  delete (globalThis as any).__piMock;
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
