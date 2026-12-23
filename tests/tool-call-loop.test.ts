@@ -1,6 +1,7 @@
 // Verifies that 10 identical tool calls in a row stop the attempt and count as
-// failed, also after the validator rejected an answer, and that a rejected
-// answer starts the count again: imports the real prompt.ts with the mocked SDK.
+// failed, also after a compaction or after the validator rejected an answer, and
+// that a rejected answer starts the count again: imports the real prompt.ts with
+// the mocked SDK.
 //
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
 
@@ -36,6 +37,8 @@ const calls = (count: number, file = "a") =>
   Array(count).fill({ type: "tool_execution_start", toolName: "read", args: { path: file } });
 const answer = (text: string) => ({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: text } });
 
+const compaction = [{ type: "compaction_start" }, { type: "compaction_end", result: {} }];
+
 async function run(rounds: any[][], overrides: Record<string, any> = {}) {
   const mock: any = { replies: [], events: [...rounds] };
   (globalThis as any).__piMock = mock;
@@ -50,6 +53,18 @@ console.log("loop before the first answer");
 {
   const { result, aborted, roundsLeft } = await run([calls(10), [answer("done")]]);
   assert(result.modelFailed === true && aborted === 1 && roundsLeft === 1, "attempt stopped and failed");
+}
+
+console.log("\nloop after a compaction");
+
+for (const [name, round] of [["before", [...compaction, ...calls(10)]], ["after", [...calls(10), ...compaction]]] as Array<[string, any[]]>) {
+  const { result, aborted, disposed, roundsLeft } = await run([compaction, round, [answer("done")]]);
+  assert(result.modelFailed === true && aborted === 1 && disposed === 1 && roundsLeft === 1, `second compaction ${name} the loop: attempt stopped and failed`);
+}
+
+{
+  const { result, aborted, prompts } = await run([compaction, [...compaction, ...calls(10)], [answer("done")]], { retry: 1 });
+  assert(result.output === "done" && aborted === 1 && prompts === 1, "next attempt starts a new session and can pass");
 }
 
 console.log("\nloop after a rejected answer");
@@ -71,6 +86,11 @@ console.log("\nloop after a rejected answer");
 }
 
 console.log("\nno loop");
+
+{
+  const { result, aborted, prompts } = await run([[...calls(4), ...compaction], [...calls(5), ...compaction], [answer("done")]]);
+  assert(result.output === "done" && aborted === 0 && prompts === 3, "9 calls around two compactions pass");
+}
 
 {
   const round = (text: string) => [...calls(1), answer(text)];

@@ -359,7 +359,7 @@ export async function executePrompt(
       // compaction before producing output. Each iteration re-prompts and checks
       // again. The loop exits when output is produced OR when idle resolves without
       // a successful compaction (normal empty-output case → falls through to retry).
-      while (!output && successfulCompaction) {
+      while (!output && successfulCompaction && !toolLoopDetected) {
         successfulCompaction = false;
         accumulatedText = "";
         if (isDebug) {
