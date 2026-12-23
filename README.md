@@ -313,7 +313,7 @@ With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pi
 
 While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them.
 
-`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. The lines of an `async` step are written together when it finishes.
+`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. The lines of an `async` step are written together when it finishes.
 
 Token usage looks like this:
 

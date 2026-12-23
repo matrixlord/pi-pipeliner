@@ -138,7 +138,7 @@ export const promptExecutor: StepExecutor = {
     }
 
     if (result.modelFailed) {
-      if (isDebug) debugLog(`Prompt step "${step.id}" FAILED: model returned no response`);
+      if (isDebug) debugLog(`Prompt step "${step.id}" FAILED: ${result.modelError || "model returned no response"}`);
       return {
         stepId: step.id,
         output: result.output || "(no response from model)",

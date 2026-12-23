@@ -176,7 +176,7 @@ export async function executePrompt(
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
       if (isDebug) {
-        debugLog(`Prompt "${step.id}" retry ${attempt}/${maxRetries} (model returned no response on attempt ${attempt})`);
+        debugLog(`Prompt "${step.id}" retry ${attempt}/${maxRetries}`);
       }
       await new Promise<void>((r) => setTimeout(r, 10_000 * 2 ** (attempt - 1)));
     }
@@ -415,7 +415,7 @@ export async function executePrompt(
       if (!output) {
         session.dispose();
         if (isDebug) {
-          debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: no response from model`);
+          debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: ${lastModelError ? `model error: ${lastModelError}` : "no response from model"}`);
         }
         if (attempt === maxRetries) {
           return { output: "(no response from model)", modelFailed: true, modelError: lastModelError, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
