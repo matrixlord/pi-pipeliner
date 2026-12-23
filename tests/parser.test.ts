@@ -106,7 +106,7 @@ const promptNonEmptyPrependOK = JSON.stringify([{ id: "p1", type: "prompt", path
 result = parsePipeline(promptNonEmptyPrependOK);
 assert(result.success === true, "non-empty prepend accepted");
 
-// Loop child append/prepend consistency (C9 — same rule as top-level)
+// Loop child append/prepend consistency (C9: same rule as top-level)
 const loopChildEmptyAppend = JSON.stringify([{ id: "l1", type: "loop", max: 2, outputEscapeCondition: { "c1": "[DONE]" }, children: [{ id: "c1", type: "prompt", path: "a.md", append: "" }] }]);
 result = parsePipeline(loopChildEmptyAppend);
 assert(result.success === false && result.error!.includes("non-empty"), "loop child: empty append string rejected");
@@ -123,7 +123,7 @@ const loopChildNonEmptyPrependOK = JSON.stringify([{ id: "l1", type: "loop", max
 result = parsePipeline(loopChildNonEmptyPrependOK);
 assert(result.success === true, "loop child: non-empty prepend accepted");
 
-// Array append/prepend — top-level prompt steps
+// Array append/prepend: top-level prompt steps
 console.log("\narray append/prepend tests");
 
 const promptArrayAppendOK = JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", append: ["line one", "line two"] }]);
@@ -154,7 +154,7 @@ const promptArrayPrependEmptyElement = JSON.stringify([{ id: "p1", type: "prompt
 result = parsePipeline(promptArrayPrependEmptyElement);
 assert(result.success === false && result.error!.includes("non-empty"), "array prepend with empty string element rejected");
 
-// Array append/prepend — loop child prompt steps
+// Array append/prepend: loop child prompt steps
 const loopChildArrayAppendOK = JSON.stringify([{ id: "l1", type: "loop", max: 2, outputEscapeCondition: { "c1": "[DONE]" }, children: [{ id: "c1", type: "prompt", path: "a.md", append: ["line one", "line two"] }] }]);
 result = parsePipeline(loopChildArrayAppendOK);
 assert(result.success === true, "loop child: array append with valid strings accepted");

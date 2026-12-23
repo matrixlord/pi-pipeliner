@@ -40,7 +40,7 @@ async function runInner(isolated: boolean | undefined, variables: Record<string,
   return { result, seen };
 }
 
-console.log("isolated: true — clears variables under the loop scope on start");
+console.log("isolated: true: clears variables under the loop scope on start");
 
 {
   const variables = staleVariables();
@@ -57,7 +57,7 @@ console.log("isolated: true — clears variables under the loop scope on start")
   assert(variables["user:prompt"] === "prompt", "global variable kept");
 }
 
-console.log("\nisolated absent or false — keeps variables from the previous run");
+console.log("\nisolated absent or false: keeps variables from the previous run");
 
 for (const isolated of [undefined, false]) {
   const variables = staleVariables();

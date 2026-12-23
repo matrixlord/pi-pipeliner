@@ -25,7 +25,7 @@ const usageLines = () => fs.readFileSync(logFile, "utf8").split("\n").filter((l)
 const resetLog = () => fs.writeFileSync(logFile, "");
 const request = (over: any = {}) => ({ session: "s1", model: "m", input: 1, cacheRead: 2, cacheWrite5m: 3, cacheWrite1h: 4, output: 5, ...over });
 
-console.log("UsageTracker — totals per model, long prompts apart");
+console.log("UsageTracker: totals per model, long prompts apart");
 {
   const tracker = new UsageTracker();
   assert(tracker.report() === "", "no section when nothing was recorded");
@@ -60,7 +60,7 @@ const plugin = {
 };
 registerExecutor(plugin, "global");
 
-console.log("\nplugin steps — one debug line per session and model, totals on the run's tracker");
+console.log("\nplugin steps: one debug line per session and model, totals on the run's tracker");
 {
   resetLog();
   const usage = new UsageTracker();
@@ -95,7 +95,7 @@ console.log("\nloop summaries are counted");
   assert(usage.report().includes("output=15"), "child and summary in the totals");
 }
 
-console.log("\nprompt steps — every kind of pi request is recorded");
+console.log("\nprompt steps: every kind of pi request is recorded");
 {
   resetLog();
   const model = { provider: "openai", id: "gpt", cost: { tiers: [{ inputTokensAbove: 1000 }] } };
@@ -131,7 +131,7 @@ console.log("\nprompt steps — every kind of pi request is recorded");
   assert(r[0].includes("uncached input=5") && r[0].includes("incomplete: request ended without final token counts"), "aborted request marked incomplete");
 }
 
-console.log("\ngrand total — sums every model, child scopes add to their parents");
+console.log("\ngrand total: sums every model, child scopes add to their parents");
 {
   const root = new UsageTracker();
   assert(root.grandTotal() === "Token usage grand total: uncached input=0, cached input=0, cache write 5m=0, cache write 1h=0, output=0, total=0", "zero when nothing was recorded");
@@ -159,7 +159,7 @@ registerExecutor({
   },
 }, "global");
 
-console.log("\nexecutePipeline — grand total at the end of every pipeline, nested pipelines included");
+console.log("\nexecutePipeline: grand total at the end of every pipeline, nested pipelines included");
 {
   resetLog();
   fs.writeFileSync(childLog, "");

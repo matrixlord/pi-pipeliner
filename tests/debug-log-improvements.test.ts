@@ -14,21 +14,21 @@ function assert(condition: boolean, message: string): void {
 
 // ─── S-16a: session tools log distinguishes undefined / empty / non-empty ──────
 
-console.log("S-16a — session tools log: unrestricted branch");
+console.log("S-16a: session tools log: unrestricted branch");
 
 function sessionToolsLog(tools: string[] | undefined): string {
   // Mirrors the if/else in prompt.ts
   if (tools === undefined) {
     return `Session tools: (unrestricted)`;
   } else if (tools.length === 0) {
-    return `Session tools: (none — no tools allowed)`;
+    return `Session tools: (none, no tools allowed)`;
   } else {
     return `Session tools restricted to: [${tools.join(", ")}]`;
   }
 }
 
 assert(sessionToolsLog(undefined) === "Session tools: (unrestricted)", "undefined tools → unrestricted");
-assert(sessionToolsLog([]) === "Session tools: (none — no tools allowed)", "empty tools array → none message");
+assert(sessionToolsLog([]) === "Session tools: (none, no tools allowed)", "empty tools array → none message");
 assert(sessionToolsLog(["read", "grep"]) === "Session tools restricted to: [read, grep]", "non-empty tools → restricted");
 assert(sessionToolsLog(["bash"]) === "Session tools restricted to: [bash]", "single tool → restricted");
 assert(!sessionToolsLog(undefined).includes("restricted to"), "unrestricted message never says 'restricted to'");
@@ -40,7 +40,7 @@ assert(!sessionToolsLog([]).includes("unrestricted"), "empty tools message does 
 //   Before: debugLog(`  append: ${appendStr...}`)
 //   After:  debugLog(`  append (template): ${appendStr...}`)
 
-console.log("\nS-16b — append field logged as 'append (template):'");
+console.log("\nS-16b: append field logged as 'append (template):'");
 
 function buildAppendLine(raw: string): string {
   // Mirrors executor.ts debug log for append field
@@ -52,7 +52,7 @@ assert(!buildAppendLine("some text").startsWith("  append:"), "old 'append:' lab
 assert(buildAppendLine("x".repeat(201)).endsWith("..."), "long templates are truncated with ellipsis");
 assert(buildAppendLine("x".repeat(200)).endsWith("x"), "200-char template not truncated");
 
-// ─── S-16c: deduplication — step output logged once, not twice ────────────────
+// ─── S-16c: deduplication: step output logged once, not twice ────────────────
 //
 // Fix in loop.ts: removed the standalone debug log block that printed child output
 // after childResults.push(result). The executeStep branches in executor.ts already
@@ -61,7 +61,7 @@ assert(buildAppendLine("x".repeat(200)).endsWith("x"), "200-char template not tr
 // The assignment expression (result.output ?? summary ?? "") is unchanged and still
 // used in loop.ts for parentVariables. Only the redundant log was removed.
 
-console.log("\nS-16c — loop child output assignment expression unchanged after log removal");
+console.log("\nS-16c: loop child output assignment expression unchanged after log removal");
 
 function resolveChildOutput(result: { output?: string; summary?: string }): string {
   // Unchanged assignment expression in loop.ts
@@ -73,7 +73,7 @@ assert(resolveChildOutput({ summary: "loop summary" }) === "loop summary", "assi
 assert(resolveChildOutput({}) === "", "empty string when neither present");
 assert(
   resolveChildOutput({ output: "", summary: "should be ignored" }) === "",
-  "empty-string output is not nullish — summary not substituted"
+  "empty-string output is not nullish: summary not substituted"
 );
 assert(resolveChildOutput({ output: undefined, summary: undefined }) === "", "no crash with all undefined");
 
@@ -84,20 +84,20 @@ assert(resolveChildOutput({ output: undefined, summary: undefined }) === "", "no
 //   loop.ts child failed: "Loop stopped:" → "[ERROR] Loop stopped:"
 //   loop.ts summary: "  WARNING: summary model..." → "[WARN] summary model..."
 
-console.log("\nS-16d — severity prefixes");
+console.log("\nS-16d: severity prefixes");
 
 const pipelineFailureMsg = (reason: string) =>
-  `[ERROR] PIPELINE FAILURE: ${reason} — stopping pipeline immediately`;
+  `[ERROR] PIPELINE FAILURE: ${reason}. Stopping pipeline immediately`;
 
 const loopChildFailedMsg = (loopId: string, reason: string) =>
   `[ERROR] Loop "${loopId}" stopped: ${reason}`;
 
 const summaryFailedMsg = (childScope: string) =>
-  `[WARN] summary model call failed — {${childScope}:output} unchanged`;
+  `[WARN] summary model call failed, {${childScope}:output} unchanged`;
 
 assert(pipelineFailureMsg("step x failed").startsWith("[ERROR]"), "pipeline failure starts with [ERROR]");
 assert(pipelineFailureMsg("step x failed").includes("PIPELINE FAILURE:"), "pipeline failure label preserved");
-assert(pipelineFailureMsg("reason").includes("stopping pipeline immediately"), "pipeline failure suffix preserved");
+assert(pipelineFailureMsg("reason").includes("Stopping pipeline immediately"), "pipeline failure suffix preserved");
 
 assert(loopChildFailedMsg("my_loop", "no response").startsWith("[ERROR]"), "loop child failure starts with [ERROR]");
 assert(loopChildFailedMsg("my_loop", "reason").includes('"my_loop"'), "loop id preserved in child failure message");
@@ -110,10 +110,10 @@ assert(summaryFailedMsg("my_loop").includes("{my_loop:output}"), "childScope:out
 // ─── S-17: collapse excessive blank lines in model output ────────────────────
 //
 // Fix in prompt.ts: accumulatedText.trim().replace(/\n{3,}/g, "\n\n")
-// QWEN emits blank \n deltas around tool calls — this collapses runs of 3+
+// QWEN emits blank \n deltas around tool calls: this collapses runs of 3+
 // consecutive newlines down to 2, preserving intentional paragraph breaks.
 
-console.log("\nS-17 — model output blank-line collapsing");
+console.log("\nS-17: model output blank-line collapsing");
 
 function cleanOutput(raw: string): string {
   return raw.trim().replace(/\n{3,}/g, "\n\n");
@@ -135,7 +135,7 @@ assert(cleanOutput("") === "", "empty string unchanged");
 //   tool_execution_end   → debugLog(`  [tool] ← ${toolName}${isError ? " [error]" : ""} ${result}`)
 // Both truncate JSON at 300 chars and only fire when isDebug is true.
 
-console.log("\nS-18 — tool call debug log format");
+console.log("\nS-18: tool call debug log format");
 
 function toolStartLog(toolName: string, args: unknown): string {
   const raw = JSON.stringify(args);

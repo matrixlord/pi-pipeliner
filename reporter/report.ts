@@ -59,7 +59,7 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
           lines.push(`Prompt Step: ${promptStep.stepId}`);
         }
         if ((promptStep as any).modelFailed) {
-          lines.push("  Status: FAILED — no response from model");
+          lines.push("  Status: FAILED: no response from model");
           lines.push(`  Timestamp: ${new Date(promptStep.timestamp).toISOString()}`);
           if (promptStep.selectedPrompt) {
             lines.push(`  Selected prompt: ${promptStep.selectedPrompt}`);
@@ -124,7 +124,7 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
         const title = custom.escaped !== undefined ? " (SKIPPED)" : custom.failed ? " (FAILED)" : "";
         lines.push(`${custom.stepType} Step${title}: ${custom.stepId}`);
         if (custom.failed) {
-          lines.push(`  Status: FAILED — ${custom.failReason || "unknown"}`);
+          lines.push(`  Status: FAILED: ${custom.failReason || "unknown"}`);
         }
         lines.push(`  Timestamp: ${new Date(custom.timestamp).toISOString()}`);
         lines.push(`  Output length: ${(custom.output || "").length} characters`);
@@ -203,7 +203,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         let iterNum: number | undefined;
 
         if ((child as any).__inputDisplayOnly) {
-          // Input display only — skip for counting, but show in debug
+          // Input display only: skip for counting, but show in debug
           continue;
         }
 
@@ -358,7 +358,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
       idx++;
     }
   } else {
-    // All iterations were input-skipped — show summary instead
+    // All iterations were input-skipped: show summary instead
     if (inputSkippedCount > 0) {
       lines.push(`  Children results: all ${maxIterationSeen} iteration(s) skipped by input escape condition`);
 

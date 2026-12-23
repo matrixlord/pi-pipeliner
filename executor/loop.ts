@@ -42,7 +42,7 @@ export async function executeLoop(
       debugLog(`  Loop has summary: type=${summaryType}, wordLimit=${summaryWordLimit}${summaryPromptPath ? `, path=${summaryPromptPath}` : ""}${summaryValidator ? `, validator=${summaryValidator}` : ""}`);
     }
     if (inputField && inputEscapeCond) {
-      debugLog(`  Loop has input field and inputEscapeCondition — will check before each iteration`);
+      debugLog(`  Loop has input field and inputEscapeCondition, will check before each iteration`);
     } else if (inputField) {
       debugLog(`  Loop has input field but no inputEscapeCondition set`);
     }
@@ -52,7 +52,7 @@ export async function executeLoop(
     const cleared = Object.keys(parentVariables).filter(k => k.startsWith(`${childScope}:`));
     for (const key of cleared) delete parentVariables[key];
     if (isDebug) {
-      debugLog(`  Loop is isolated — cleared ${cleared.length} variable(s) under ${childScope}: ${cleared.join(", ") || "(none)"}`);
+      debugLog(`  Loop is isolated: cleared ${cleared.length} variable(s) under ${childScope}: ${cleared.join(", ") || "(none)"}`);
     }
   }
 
@@ -78,7 +78,7 @@ export async function executeLoop(
       debugLog(`Iteration ${iteration}: loop input resolved to (${resolvedInput.length} chars): ${JSON.stringify(resolvedInput.substring(0, 200))}`);
     }
 
-    // Step 1: Check input escape condition — stop immediately, no summary
+    // Step 1: Check input escape condition: stop immediately, no summary
     if (inputField && inputEscapeCond && resolvedInput.includes(inputEscapeCond)) {
       if (isDebug) {
         debugLog(`  → Input escape condition "${inputEscapeCond}" matched in iteration ${iteration}! Stopping entire loop`);
@@ -184,7 +184,7 @@ export async function executeLoop(
       if (loop.greedy && escapeIds.has(child.id) && !(parentVariables[`${childScope}:${child.id}:output`] ?? "").includes(outputEscapeCondition[child.id])) {
         missed.add(child.id);
         if (isDebug) {
-          debugLog(`  Greedy: "${child.id}" missed its escape condition — no further child starts`);
+          debugLog(`  Greedy: "${child.id}" missed its escape condition, no further child starts`);
         }
       }
     };
@@ -231,13 +231,13 @@ export async function executeLoop(
 
     if (thrown) throw thrown.error;
 
-    // Child model failure — return once running async children finish, no summary
+    // Child model failure: return once running async children finish, no summary
     if (failure) {
       if (isDebug) {
         debugLog(`[ERROR] Loop "${loop.id}" stopped: ${failure.reason}`);
       }
       if (debugCtx?.ui) {
-        (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: child "${failure.child.id}" failed — no response from model`, "error");
+        (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: child "${failure.child.id}" failed: no response from model`, "error");
       }
 
       return {
@@ -256,7 +256,7 @@ export async function executeLoop(
         if (settled[index] || !escapeIds.has(id)) continue;
         delete parentVariables[`${childScope}:${id}:output`];
         if (isDebug) {
-          debugLog(`  Greedy: "${id}" did not run — ${childScope}:${id}:output erased`);
+          debugLog(`  Greedy: "${id}" did not run, ${childScope}:${id}:output erased`);
         }
       }
       runFirst = missed;
@@ -290,7 +290,7 @@ export async function executeLoop(
         }
       } else {
         if (isDebug) {
-          debugLog(`[WARN] summary model call failed — {${childScope}:output} unchanged`);
+          debugLog(`[WARN] summary model call failed, {${childScope}:output} unchanged`);
         }
       }
     }
@@ -316,7 +316,7 @@ export async function executeLoop(
     (debugCtx as any).ui.notify(`Loop "${loop.id}" FAILED: max iterations (${maxIterations}) reached`, "error");
   }
   if (isDebug) {
-    debugLog(`[ERROR] Loop "${loop.id}" stopped: max iterations (${maxIterations}) exhausted — treating as failure`);
+    debugLog(`[ERROR] Loop "${loop.id}" stopped: max iterations (${maxIterations}) exhausted, treating as failure`);
   }
 
   return {
@@ -379,7 +379,7 @@ async function callSummaryModel(
   }
 
   if (isDebug) {
-    debugLog(`Summary model call for loop "${loopId}" iteration ${iteration} returned empty after ${maxRetries + 1} attempts — ${childScope}:output unchanged`);
+    debugLog(`Summary model call for loop "${loopId}" iteration ${iteration} returned empty after ${maxRetries + 1} attempts, ${childScope}:output unchanged`);
   }
   return null;
 }
@@ -406,7 +406,7 @@ async function validateSummary(
     }
   }
   if (isDebug) {
-    debugLog(`[WARN] summary validator exhausted for loop "${loopId}" iteration ${iteration} — summary discarded`);
+    debugLog(`[WARN] summary validator exhausted for loop "${loopId}" iteration ${iteration}, summary discarded`);
   }
   return "";
 }

@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 
 const mockUrl = new URL("./pi-coding-agent-mock.mjs", import.meta.url).href;
-// This file lives at <package-root>/tests/mocks/hooks.mjs — walk up two levels
+// This file lives at <package-root>/tests/mocks/hooks.mjs: walk up two levels
 // to get the package root, rather than string-matching a folder name (which
 // breaks if the checkout/package directory isn't literally named "pipeliner").
 const PACKAGE_ROOT = new URL("../../", import.meta.url).href;

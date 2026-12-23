@@ -81,7 +81,7 @@ export function resolvePromptPath(path: string, basePath: string): string {
   const homePromptsPath = `${process.env.HOME || ""}/.pi/prompts/${path}`;
   if (fs.existsSync(homePromptsPath)) return homePromptsPath;
 
-  // 3. {extension-folder}/prompts/<file>.md — fixed static path from extension location
+  // 3. {extension-folder}/prompts/<file>.md: fixed static path from extension location
   const extensionPromptsPath = `${EXTENSION_BASE_PATH}/prompts/${path}`;
   if (fs.existsSync(extensionPromptsPath)) return extensionPromptsPath;
 

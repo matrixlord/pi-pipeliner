@@ -183,7 +183,7 @@ console.log("\nDebug output, top level");
   const at = (text: string) => lines.findIndex(l => l.endsWith(text));
   assert(at("a last line") === at("a first line") + 1, "an async step's lines form one block");
   assert(at("s last line") < at("a first line"), "the sync step's lines come before the async block that finishes later");
-  assert(lines.some(l => l.includes('Step "a" started async — its debug output is written when it finishes')), "the start of an async step is logged");
+  assert(lines.some(l => l.includes('Step "a" started async; its debug output is written when it finishes')), "the start of an async step is logged");
   assert(lines.some(l => l.includes('Step "w" waits for running async step(s): a')), "the wait step logs what it waits for");
   assert(lines.some(l => l.includes("Variable set: a:output")), "the async step's variable is set when it finishes");
   resetDebugLogger();

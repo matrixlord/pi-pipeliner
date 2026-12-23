@@ -75,11 +75,11 @@ export async function executePipeline(
       }
     } else if ((result as TPromptResult).escaped !== undefined) {
       if (isDebug) {
-        debugLog(`Skipped step "${step.id}" — input escape condition matched, no variable set`);
+        debugLog(`Skipped step "${step.id}": input escape condition matched, no variable set`);
       }
     } else {
       if (isDebug) {
-        debugLog(`Step "${step.id}" (${step.type}) completed — no output variable set`);
+        debugLog(`Step "${step.id}" (${step.type}) completed, no output variable set`);
       }
     }
   };
@@ -134,7 +134,7 @@ export async function executePipeline(
     }
 
     if (isDebug) {
-      debugLog(`[ERROR] PIPELINE FAILURE: ${failure.reason} — stopping pipeline immediately`);
+      debugLog(`[ERROR] PIPELINE FAILURE: ${failure.reason}. Stopping pipeline immediately`);
       debugLogSection("PIPELINE EXECUTION END (FAILED)");
       debugLog(usage.grandTotal());
     }

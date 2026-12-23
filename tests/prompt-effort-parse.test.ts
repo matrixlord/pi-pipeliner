@@ -8,9 +8,9 @@ function assert(condition: boolean, message: string): void {
   } else { console.error(`  FAIL: ${message}`); failed++; }
 }
 
-console.log("prompt step effort field — parse-time validation");
+console.log("prompt step effort field: parse-time validation");
 
-// Absent effort field — optional, still parses
+// Absent effort field: optional, still parses
 let result = parsePipeline(JSON.stringify([{ id: "p1", type: "prompt", path: "test.md" }]));
 assert(result.success === true, "prompt without effort field still parses");
 
@@ -28,7 +28,7 @@ assert(result.success === false && result.error!.includes("effort must be one of
 result = parsePipeline(JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", effort: 42 }]));
 assert(result.success === false && result.error!.includes("effort must be one of"), "non-string effort value rejected");
 
-console.log("\nloop child prompt step effort field — parse-time validation");
+console.log("\nloop child prompt step effort field: parse-time validation");
 
 result = parsePipeline(JSON.stringify([{
   id: "l1", type: "loop", max: 2, outputEscapeCondition: { "c1": "[DONE]" },

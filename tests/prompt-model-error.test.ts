@@ -1,6 +1,6 @@
 // Verifies that an error thrown by the model session is retried like an empty
 // response, with doubling waits, and fails the step and its loop when every
-// attempt fails — imports the real executor.ts with the mocked SDK.
+// attempt fails: imports the real executor.ts with the mocked SDK.
 //
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
 
@@ -46,7 +46,7 @@ const debugCtx: any = {
   modelRegistry: { find: () => undefined, hasConfiguredAuth: () => true },
 };
 
-console.log("session error — retried until the model answers");
+console.log("session error: retried until the model answers");
 
 {
   mockReplies(["", new Error(ERROR), new Error(ERROR), "done"]);
@@ -56,7 +56,7 @@ console.log("session error — retried until the model answers");
   assert(JSON.stringify(waits) === "[10000,20000,40000]", `waits double between attempts (${JSON.stringify(waits)})`);
 }
 
-console.log("\nsession error on every attempt — step fails");
+console.log("\nsession error on every attempt: step fails");
 
 {
   mockReplies([1, 2, 3, 4, 5].map(() => new Error(ERROR)));
@@ -72,7 +72,7 @@ console.log("\nsession error on every attempt — step fails");
   assert(result.modelFailed === true && (globalThis as any).__piMock.replies.length === 1, "retry: 1 makes 2 attempts");
 }
 
-console.log("\nsession error on every attempt inside a loop — loop stops in that iteration");
+console.log("\nsession error on every attempt inside a loop: loop stops in that iteration");
 
 {
   mockReplies([1, 2, 3, 4, 5, 6].map(() => new Error(ERROR)));
@@ -94,5 +94,5 @@ delete (globalThis as any).__piMock;
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 // Every case that reaches the mock session leaves a MAX_WAIT_MS timer running in
-// prompt.ts's Promise.race — exit explicitly so this short-lived test process ends.
+// prompt.ts's Promise.race: exit explicitly so this short-lived test process ends.
 process.exit(failed > 0 ? 1 : 0);

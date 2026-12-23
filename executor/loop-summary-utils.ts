@@ -36,11 +36,11 @@ export function buildSummaryPrompt(
     parts.push(`## Running Summary (previous iterations)\n${prevSummary}`);
   }
 
-  const stepOutputLines: string[] = [`## Iteration ${iteration} — Step Outputs`];
+  const stepOutputLines: string[] = [`## Iteration ${iteration}: Step Outputs`];
   for (const child of ranChildren) {
     stepOutputLines.push(`### ${child.id}`);
     if (child.inputSkipped) {
-      stepOutputLines.push(`(skipped — inputEscapeCondition matched)`);
+      stepOutputLines.push(`(skipped: inputEscapeCondition matched)`);
     } else {
       stepOutputLines.push(child.output);
     }
@@ -52,7 +52,7 @@ export function buildSummaryPrompt(
 Instructions:
 - Write one section per step using the step's id as the heading.
 - Each section must be at most ${wordLimit} words.
-- If a "Running Summary" is provided above, merge it with this iteration's outputs into one unified document. Do not list iterations separately — collapse everything into a single cohesive record.
+- If a "Running Summary" is provided above, merge it with this iteration's outputs into one unified document. Do not list iterations separately; collapse everything into a single cohesive record.
 - Focus on: what was actually done or changed, what was decided, what problems were identified, what was fixed.
 - Omit internal reasoning, tool calls, and implementation details.
 - Output only the merged summary. No preamble, no commentary.`);

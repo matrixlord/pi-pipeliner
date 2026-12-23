@@ -5,12 +5,12 @@
 //
 // Root cause: setWorkingMessage() stores the value on the InteractiveMode instance
 // (this.workingMessage). It is only reset by resetExtensionUI(), which fires on
-// session invalidation or /reload — never on command completion. After a pipeline
+// session invalidation or /reload: never on command completion. After a pipeline
 // ends with step "last_step" as the last working message, the next agent_start
 // event calls createWorkingLoader() which reads this.workingMessage and shows the
 // stale step name instead of the default message.
 //
-// Fix location: index.ts, finally block — must call ctx.ui.setWorkingMessage(undefined)
+// Fix location: index.ts, finally block: must call ctx.ui.setWorkingMessage(undefined)
 // alongside clearInterval and setWidget.
 
 let passed = 0;
@@ -23,7 +23,7 @@ function assert(condition: boolean, message: string): void {
 
 // ─── Fix: setWorkingMessage(undefined) called in finally after pipeline ends ──
 
-console.log("Fix — setWorkingMessage(undefined) called in finally after successful pipeline");
+console.log("Fix: setWorkingMessage(undefined) called in finally after successful pipeline");
 
 {
   // Simulate the index.ts finally block pattern.
@@ -58,7 +58,7 @@ console.log("Fix — setWorkingMessage(undefined) called in finally after succes
   assert(intervalCleared, "spinner interval is cleared");
 }
 
-console.log("\nFix — setWorkingMessage(undefined) called in finally when pipeline throws");
+console.log("\nFix: setWorkingMessage(undefined) called in finally when pipeline throws");
 
 {
   // Verifies the fix fires even when executePipeline throws, since it is in finally.
@@ -87,7 +87,7 @@ console.log("\nFix — setWorkingMessage(undefined) called in finally when pipel
   assert(workingMessage === undefined, "setWorkingMessage(undefined) called even when pipeline throws");
 }
 
-console.log("\nFix — stale workingMessage from pipeline A does not appear in pipeline B's agent_start");
+console.log("\nFix: stale workingMessage from pipeline A does not appear in pipeline B's agent_start");
 
 {
   // Simulates running two pipelines sequentially.
@@ -117,7 +117,7 @@ console.log("\nFix — stale workingMessage from pipeline A does not appear in p
     }
   }
 
-  // Pipeline A — last step is "last_step"
+  // Pipeline A: last step is "last_step"
   runPipeline("last_step");
   const loaderMessageAfterA = getLoaderMessage();
 
@@ -141,7 +141,7 @@ console.log("\nFix — stale workingMessage from pipeline A does not appear in p
     "during normal prompting: loader shows default message");
 }
 
-console.log("\nFix — without the fix, stale workingMessage leaks between pipelines (demonstrates the bug)");
+console.log("\nFix: without the fix, stale workingMessage leaks between pipelines (demonstrates the bug)");
 
 {
   // Shows what happens WITHOUT the fix: workingMessage accumulates stale values

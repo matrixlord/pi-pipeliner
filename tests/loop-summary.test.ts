@@ -11,7 +11,7 @@ function assert(condition: boolean, message: string): void {
 
 console.log("buildSummaryPrompt tests");
 
-// Basic built-in prompt — no previous summary, one child
+// Basic built-in prompt: no previous summary, one child
 const prompt1 = buildSummaryPrompt(
   [{ id: "developer", output: "Fixed the null check in auth.ts", inputSkipped: false }],
   "",
@@ -20,13 +20,13 @@ const prompt1 = buildSummaryPrompt(
 );
 assert(prompt1.includes("You are a summarization assistant"), "built-in preamble included when no custom path");
 assert(!prompt1.includes("## Running Summary (previous iterations)"), "no previous summary block when prevSummary is empty");
-assert(prompt1.includes("## Iteration 1 — Step Outputs"), "iteration section present");
+assert(prompt1.includes("## Iteration 1: Step Outputs"), "iteration section present");
 assert(prompt1.includes("### developer"), "child id as heading");
 assert(prompt1.includes("Fixed the null check in auth.ts"), "child output included");
 assert(prompt1.includes("at most 300 words"), "word limit instruction included");
 assert(prompt1.includes("Output only the merged summary"), "instructions included");
 
-// With previous summary — previous summary block is included
+// With previous summary: previous summary block is included
 const prompt2 = buildSummaryPrompt(
   [{ id: "developer", output: "Added input validation", inputSkipped: false }],
   "Previous work: fixed null check.",
@@ -36,7 +36,7 @@ const prompt2 = buildSummaryPrompt(
 assert(prompt2.includes("## Running Summary (previous iterations)"), "previous summary block header present");
 assert(prompt2.includes("Previous work: fixed null check."), "previous summary content included");
 
-// No previous summary — block omitted
+// No previous summary: block omitted
 const prompt3 = buildSummaryPrompt(
   [{ id: "reviewer", output: "Code looks good", inputSkipped: false }],
   "",
@@ -56,11 +56,11 @@ const prompt4 = buildSummaryPrompt(
   1,
   300
 );
-assert(prompt4.includes("(skipped — inputEscapeCondition matched)"), "inputSkipped child shows skipped marker");
+assert(prompt4.includes("(skipped: inputEscapeCondition matched)"), "inputSkipped child shows skipped marker");
 assert(prompt4.includes("### reviewer"), "inputSkipped child heading still present");
 assert(prompt4.includes("Did some work"), "non-skipped child output still present");
 
-// Empty child output — heading present, body blank
+// Empty child output: heading present, body blank
 const prompt5 = buildSummaryPrompt(
   [{ id: "bash_step", output: "", inputSkipped: false }],
   "",
@@ -82,7 +82,7 @@ try {
   );
   assert(!prompt6.includes("You are a summarization assistant"), "built-in preamble absent when custom path used");
   assert(prompt6.includes("Custom preamble content"), "custom preamble content included");
-  assert(prompt6.includes("## Iteration 1 — Step Outputs"), "structured block still appended after custom preamble");
+  assert(prompt6.includes("## Iteration 1: Step Outputs"), "structured block still appended after custom preamble");
   assert(prompt6.includes("Fixed XSS"), "child output still included with custom preamble");
   fs.unlinkSync(tmpPath);
 } catch (e) {
@@ -90,7 +90,7 @@ try {
   failed++;
 }
 
-// Custom preamble with previous summary — both present
+// Custom preamble with previous summary: both present
 try {
   const tmpPath2 = `/tmp/test_summary_preamble2_${Date.now()}.md`;
   fs.writeFileSync(tmpPath2, "Focus on performance.");
@@ -110,7 +110,7 @@ try {
   failed++;
 }
 
-// Custom preamble with frontmatter — frontmatter is stripped, body only used
+// Custom preamble with frontmatter: frontmatter is stripped, body only used
 try {
   const tmpPath3 = `/tmp/test_summary_fm_${Date.now()}.md`;
   fs.writeFileSync(tmpPath3, "---\nname: Summarizer\ndescription: A summarizer\nmodel: default_model\n---\n\nYou are a summarizer. Focus on outcomes.");
@@ -132,7 +132,7 @@ try {
   failed++;
 }
 
-// Custom preamble with frontmatter but no body — only structured blocks follow
+// Custom preamble with frontmatter but no body: only structured blocks follow
 try {
   const tmpPath4 = `/tmp/test_summary_fm_nobody_${Date.now()}.md`;
   fs.writeFileSync(tmpPath4, "---\nname: Empty Body\n---\n");
@@ -144,14 +144,14 @@ try {
     tmpPath4
   );
   assert(!prompt10.includes("name: Empty Body"), "frontmatter not leaked when body is empty");
-  assert(prompt10.includes("## Iteration 1 — Step Outputs"), "structured block still present when preamble body is empty");
+  assert(prompt10.includes("## Iteration 1: Step Outputs"), "structured block still present when preamble body is empty");
   fs.unlinkSync(tmpPath4);
 } catch (e) {
   console.error("  ERROR in empty-body frontmatter test:", e);
   failed++;
 }
 
-// Multiple children — all headings present in order
+// Multiple children: all headings present in order
 const prompt8 = buildSummaryPrompt(
   [
     { id: "planner", output: "Planned the approach", inputSkipped: false },

@@ -80,7 +80,7 @@ function writeDebugText(text: string): void {
   try {
     fs.appendFileSync(filePath, text);
   } catch (err) {
-    // Silently fail — don't break pipeline execution
+    // Silently fail: don't break pipeline execution
   }
 }
 

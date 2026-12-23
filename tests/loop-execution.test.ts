@@ -23,20 +23,20 @@ function assert(condition: boolean, message: string): void {
 // direct output field), using "" would overwrite the summary already stored by
 // the inner loop's summarizer at the same parentVariables key.
 
-console.log("BUG-01 — step output resolves to summary when output is absent");
+console.log("BUG-01: step output resolves to summary when output is absent");
 
 function getStepOutput(result: { output?: string; summary?: string }): string {
   // Exact expression from the fixed loop.ts
   return result.output ?? (result as any).summary ?? "";
 }
 
-// Case 1: loop child — summary present, no output
+// Case 1: loop child: summary present, no output
 assert(
   getStepOutput({ summary: "inner loop did useful work" }) === "inner loop did useful work",
   "summary used when output is absent (loop child)"
 );
 
-// Case 2: prompt child — output present, no summary
+// Case 2: prompt child: output present, no summary
 assert(
   getStepOutput({ output: "model response" }) === "model response",
   "output used when present (prompt child)"
@@ -48,20 +48,20 @@ assert(
   "output takes priority over summary when both present"
 );
 
-// Case 4: neither present — empty string
+// Case 4: neither present: empty string
 assert(
   getStepOutput({}) === "",
   "empty string when neither output nor summary present"
 );
 
-// Case 5: empty string output is NOT nullish — ?? does NOT fall through to summary.
+// Case 5: empty string output is NOT nullish: ?? does NOT fall through to summary.
 // A step that returned "" deliberately produced empty output; don't substitute the summary.
 assert(
   getStepOutput({ output: "", summary: "should not be used" }) === "",
-  "empty string output stays empty — ?? only falls through on null/undefined, not empty string"
+  "empty string output stays empty: ?? only falls through on null/undefined, not empty string"
 );
 
-// Case 6: all falsy — still empty string (no crash)
+// Case 6: all falsy: still empty string (no crash)
 assert(
   getStepOutput({ output: undefined, summary: undefined }) === "",
   "no crash when both are undefined"
@@ -94,7 +94,7 @@ assert(
 // (executor.ts already logs step output). The assignment expression below is still
 // present in loop.ts; only the redundant log was dropped.
 
-console.log("\nBUG-03 — assignment expression uses summary fallback (debug log block removed in S-16c)");
+console.log("\nBUG-03: assignment expression uses summary fallback (debug log block removed in S-16c)");
 
 function getDebugOut(result: { output?: string; summary?: string }): string {
   // Exact expression from the fixed loop.ts debug log (matches getStepOutput above)
@@ -103,7 +103,7 @@ function getDebugOut(result: { output?: string; summary?: string }): string {
 
 const oldDebugOut = (result: { output?: string }) => result.output ?? "";
 
-// Case 1: loop child with summary — old code logged 0 chars, new code logs the summary
+// Case 1: loop child with summary: old code logged 0 chars, new code logs the summary
 assert(
   getDebugOut({ summary: "inner loop summary" }) === "inner loop summary",
   "debug log now shows summary for loop child"
@@ -117,13 +117,13 @@ assert(
   "regression check: new and old expressions diverge for loop child"
 );
 
-// Case 2: prompt child — output present, log unchanged
+// Case 2: prompt child: output present, log unchanged
 assert(
   getDebugOut({ output: "model text" }) === "model text",
   "debug log still correct for prompt children (output present)"
 );
 
-// Case 3: neither — stays empty string, no crash
+// Case 3: neither: stays empty string, no crash
 assert(
   getDebugOut({}) === "",
   "debug log empty string when neither output nor summary present"
@@ -141,7 +141,7 @@ assert(
 // _inputDisplayOnly markers are internal book-keeping entries added when a loop
 // has an `input` field. They should not count as executed child steps.
 
-console.log("\nIC-12 — children results count excludes _inputDisplayOnly markers");
+console.log("\nIC-12: children results count excludes _inputDisplayOnly markers");
 
 function countActualChildren(childrenResults: any[] | undefined): number {
   // Exact expression from the fixed executor.ts
@@ -155,7 +155,7 @@ function countActualChildren(childrenResults: any[] | undefined): number {
     { stepId: "iteration_1.developer", output: "code written" },
     { stepId: "iteration_1.reviewer", output: "APPROVED" },
   ];
-  assert(countActualChildren(results) === 2, "count is 2, not 3 — input display marker excluded");
+  assert(countActualChildren(results) === 2, "count is 2, not 3: input display marker excluded");
   // confirm old code gave the wrong answer
   assert((results ?? []).length === 3, "regression check: raw length is 3 (the bug)");
 }
@@ -207,10 +207,10 @@ assert(countActualChildren(undefined) === 0, "undefined childrenResults gives co
 
 // ─── Structural integrity: _inputDisplayOnly marker shape ─────────────────────
 
-console.log("\nStructural — _inputDisplayOnly marker property name");
+console.log("\nStructural: _inputDisplayOnly marker property name");
 
 // Confirm the property name used in loop.ts matches the filter in executor.ts.
-// report.ts uses __inputDisplayOnly (double underscore) in some places — that is
+// report.ts uses __inputDisplayOnly (double underscore) in some places: that is
 // a separate bug (IC-13). This test guards the BUG-01 / IC-12 fix from regressing
 // on the single-underscore invariant.
 const marker = { stepId: "iteration_1:__INPUT__", output: "", _inputDisplayOnly: true };
@@ -224,7 +224,7 @@ assert(!(marker as any).__inputDisplayOnly, "filter !r._inputDisplayOnly correct
 //   loop.ts:   const loopBreadcrumb = `${parentBreadcrumb ? parentBreadcrumb + " -> " : ""}${loop.id} ${iteration}/${maxIterations}`;
 //   executor.ts: const fullPath = breadcrumb ? `${breadcrumb} -> ${step.id}` : step.id;
 
-console.log("\nBreadcrumb — loop segment building");
+console.log("\nBreadcrumb: loop segment building");
 
 function buildLoopBreadcrumb(parentBreadcrumb: string, loopId: string, iteration: number, max: number): string {
   return `${parentBreadcrumb ? parentBreadcrumb + " -> " : ""}${loopId} ${iteration}/${max}`;
@@ -259,7 +259,7 @@ assert(
   "three-level loop breadcrumb chains correctly"
 );
 
-console.log("\nBreadcrumb — leaf step path building");
+console.log("\nBreadcrumb: leaf step path building");
 
 // Leaf step at top level (no ancestor loops)
 assert(
@@ -293,11 +293,11 @@ assert(
 //   After:  inputSkipped: result.escaped !== undefined || (result as any).stoppedBecause === "input_escape_condition_met"
 //
 // When a nested loop exits via inputEscapeCondition, its result carries no `escaped`
-// field — only stoppedBecause: "input_escape_condition_met". The old expression
+// field: only stoppedBecause: "input_escape_condition_met". The old expression
 // always produced false for loop results, so the parent summarizer received the
 // skipped loop as a normal empty-output child rather than marking it as skipped.
 
-console.log("\nBUG-04 — inputSkipped set for loop child stopped by input_escape_condition_met");
+console.log("\nBUG-04: inputSkipped set for loop child stopped by input_escape_condition_met");
 
 function getInputSkipped(result: { escaped?: any; stoppedBecause?: string }): boolean {
   // Exact expression from the fixed loop.ts
@@ -306,45 +306,45 @@ function getInputSkipped(result: { escaped?: any; stoppedBecause?: string }): bo
 
 const oldGetInputSkipped = (result: { escaped?: any }) => result.escaped !== undefined;
 
-// Case 1: loop child stopped by input_escape_condition_met — new code flags as skipped
+// Case 1: loop child stopped by input_escape_condition_met: new code flags as skipped
 {
   const loopResult = { stoppedBecause: "input_escape_condition_met" as const, iterations: 1, childrenResults: [] };
   assert(getInputSkipped(loopResult) === true, "loop child with input_escape_condition_met flagged as inputSkipped");
   assert(oldGetInputSkipped(loopResult) === false, "regression check: old code did NOT flag loop child as inputSkipped (the bug)");
 }
 
-// Case 2: prompt child skipped via escaped:true — still works as before
+// Case 2: prompt child skipped via escaped:true: still works as before
 {
   const promptResult = { escaped: true as const };
   assert(getInputSkipped(promptResult) === true, "prompt child with escaped:true still flagged as inputSkipped");
 }
 
-// Case 3: loop child stopped by output escape — not skipped
+// Case 3: loop child stopped by output escape: not skipped
 {
   const outputEscape = { stoppedBecause: "output_escape_condition_met" as const, iterations: 2, childrenResults: [] };
   assert(getInputSkipped(outputEscape) === false, "loop child stopped by output_escape_condition_met not flagged as skipped");
 }
 
-// Case 3b: loop child stopped by max_iterations_reached — fails pipeline (not an input skip)
+// Case 3b: loop child stopped by max_iterations_reached: fails pipeline (not an input skip)
 {
   const maxReached = { stoppedBecause: "max_iterations_reached" as const, failed: true, iterations: 3, childrenResults: [] };
   assert(getInputSkipped(maxReached) === false, "loop child stopped by max_iterations_reached not flagged as input-skipped (it failed)");
   assert(maxReached.failed === true, "max_iterations_reached carries failed:true");
 }
 
-// Case 4: normal prompt child with output — not skipped
+// Case 4: normal prompt child with output: not skipped
 {
   const promptResult = { output: "some output" };
   assert(getInputSkipped(promptResult) === false, "normal prompt child not flagged as skipped");
 }
 
-// Case 5: loop child stopped by child_step_failed — not skipped (it ran but failed)
+// Case 5: loop child stopped by child_step_failed: not skipped (it ran but failed)
 {
   const failedLoop = { stoppedBecause: "child_step_failed" as const, failed: true, iterations: 1, childrenResults: [] };
   assert(getInputSkipped(failedLoop) === false, "loop child stopped by child_step_failed not flagged as skipped");
 }
 
-// Case 6: both escaped and stoppedBecause present — still true (belt and suspenders)
+// Case 6: both escaped and stoppedBecause present: still true (belt and suspenders)
 {
   const both = { escaped: true, stoppedBecause: "input_escape_condition_met" as const };
   assert(getInputSkipped(both) === true, "inputSkipped true when both escaped and stoppedBecause present");
@@ -363,7 +363,7 @@ const oldGetInputSkipped = (result: { escaped?: any }) => result.escaped !== und
 // Returns true only if ALL entries match. Empty condition returns true (vacuous).
 // Undefined/non-object condition returns false.
 
-console.log("\nS-15 — checkOutputEscapeConditionMet (Record<string, string>)");
+console.log("\nS-15: checkOutputEscapeConditionMet (Record<string, string>)");
 
 function checkOutputEscapeConditionMet(
   condition: Record<string, string> | undefined,
@@ -380,7 +380,7 @@ function checkOutputEscapeConditionMet(
 
 // Single condition met → true
 {
-  const vars = { "loop1:reviewer:output": "LGTM — APPROVED" };
+  const vars = { "loop1:reviewer:output": "LGTM: APPROVED" };
   assert(
     checkOutputEscapeConditionMet({ "reviewer": "APPROVED" }, "loop1", vars) === true,
     "S-15: single condition met → true"
@@ -399,8 +399,8 @@ function checkOutputEscapeConditionMet(
 // Multi-condition all met → true
 {
   const vars = {
-    "loop1:step_a:output": "Result A — DONE",
-    "loop1:step_b:output": "Result B — DONE",
+    "loop1:step_a:output": "Result A: DONE",
+    "loop1:step_b:output": "Result B: DONE",
   };
   assert(
     checkOutputEscapeConditionMet({ "step_a": "DONE", "step_b": "DONE" }, "loop1", vars) === true,
@@ -411,7 +411,7 @@ function checkOutputEscapeConditionMet(
 // Multi-condition partially met → false
 {
   const vars = {
-    "loop1:step_a:output": "Result A — DONE",
+    "loop1:step_a:output": "Result A: DONE",
     "loop1:step_b:output": "Not done yet",
   };
   assert(

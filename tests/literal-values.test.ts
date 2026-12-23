@@ -14,20 +14,20 @@ function assert(condition: boolean, message: string): void {
 const value = "$$5 $& $` $'";
 const variables = { "step:output": value, "user:prompt": value };
 
-console.log("resolveVariablesInString — dollar sequences kept");
+console.log("resolveVariablesInString: dollar sequences kept");
 {
   assert(resolveVariablesInString("a {step:output} b", variables) === `a ${value} b`, "step output kept");
   assert(resolveVariablesInString("a {user:prompt} b", variables) === `a # Original user prompt\n${value} b`, "user prompt kept");
   assert(resolveVariablesInString("a {agents_md:prompt} b", variables, value) === `a ${value} b`, "AGENTS.md content kept");
 }
 
-console.log("\nresolveVariablesDetailed — dollar sequences kept");
+console.log("\nresolveVariablesDetailed: dollar sequences kept");
 {
   const { text } = resolveVariablesDetailed("a {step:output} b", variables);
   assert(text === `a <input source="step:output">\n${value}\n</input> b`, "step output kept");
 }
 
-console.log("\nexecuteLoop — dollar sequences in the loop input kept");
+console.log("\nexecuteLoop: dollar sequences in the loop input kept");
 {
   const loop: any = {
     id: "loop",

@@ -61,7 +61,7 @@ const runLoop = async (summary: any, variables: Record<string, string> = {}) => 
   return { result, variables };
 };
 
-console.log("isValidExecutor — summary hooks");
+console.log("isValidExecutor: summary hooks");
 {
   assert(isValidExecutor(fakeSummarizer), "executor with summarize accepted");
   assert(!isValidExecutor({ ...fakeSummarizer, summarize: "no" }), "non-function summarize rejected");
@@ -117,7 +117,7 @@ console.log("\nfailed summary attempts are retried by the core");
   assert(result.stoppedBecause === "output_escape_condition_met" && !result.failed, "failed summary does not fail the loop");
 }
 
-console.log("\nno summary object — no summary call");
+console.log("\nno summary object: no summary call");
 {
   reset(["unused"]);
   const { variables } = await runLoop(undefined);

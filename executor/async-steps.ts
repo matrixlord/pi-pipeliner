@@ -38,7 +38,7 @@ export class AsyncSteps {
 
   start(id: string, run: () => Promise<void>, onError: (error: unknown) => void): void {
     if (this.isDebug) {
-      debugLog(`  ${this.noun.one} "${id}" started async — its debug output is written when it finishes`);
+      debugLog(`  ${this.noun.one} "${id}" started async; its debug output is written when it finishes`);
     }
     this.running.set(id, withBufferedDebugLog(run).catch(onError).finally(() => { this.running.delete(id); }));
   }

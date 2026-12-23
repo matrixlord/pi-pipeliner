@@ -1,15 +1,15 @@
 // Tests for three session-management fixes in prompt.ts:
 //
 //   Fix 1: session.setAutoRetryEnabled(false) called after session creation
-//          — prevents cascading +N QUEUED in LM Studio when the SDK's built-in
+//          prevents cascading +N QUEUED in LM Studio when the SDK's built-in
 //            auto-retry fires agent.continue() before LM Studio closes the
 //            previous streaming connection.
 //
 //   Fix 2: session?.dispose() called in catch block
-//          — prevents session leak when createAgentSession or session.prompt() throws.
+//          prevents session leak when createAgentSession or session.prompt() throws.
 //
 //   Fix 3: fresh DefaultResourceLoader created per attempt (moved inside retry loop)
-//          — prevents the shared runtime's callbacks being overwritten by each new
+//          prevents the shared runtime's callbacks being overwritten by each new
 //            ExtensionRunner constructor when a retry creates a new session.
 //
 // prompt.ts cannot be imported directly (transitive SDK dependency).
@@ -28,13 +28,13 @@ function assert(condition: boolean, message: string): void {
 // The session SDK auto-retries on LLM stream errors (LM Studio dropping a long
 // connection) by calling agent.continue() up to maxRetries times. Each call
 // queues a new inference in LM Studio while the previous connection may still
-// be tracked as active — producing +1, +2 QUEUED.
+// be tracked as active: producing +1, +2 QUEUED.
 //
 // Fix: immediately after createAgentSession, call session.setAutoRetryEnabled(false)
 // so stream errors propagate to the catch block and are handled by the pipeliner's
 // own retry loop instead.
 
-console.log("Fix 1 — setAutoRetryEnabled(false) called immediately after session creation");
+console.log("Fix 1: setAutoRetryEnabled(false) called immediately after session creation");
 
 {
   // Simulate the session object returned by createAgentSession.
@@ -78,7 +78,7 @@ console.log("Fix 1 — setAutoRetryEnabled(false) called immediately after sessi
 }
 
 // Verify each retry attempt gets its own session with auto-retry disabled.
-console.log("\nFix 1 — setAutoRetryEnabled(false) called on each retry attempt's session");
+console.log("\nFix 1: setAutoRetryEnabled(false) called on each retry attempt's session");
 
 {
   const disableCalls: number[] = []; // tracks which session index was disabled
@@ -94,7 +94,7 @@ console.log("\nFix 1 — setAutoRetryEnabled(false) called on each retry attempt
     };
   }
 
-  // Simulate 3 attempts (attempt 0, 1, 2) — each creating its own session.
+  // Simulate 3 attempts (attempt 0, 1, 2): each creating its own session.
   const maxRetries = 2;
   const responses = ["", "", "final output"]; // first two empty → retry
   let output = "";
@@ -120,7 +120,7 @@ console.log("\nFix 1 — setAutoRetryEnabled(false) called on each retry attempt
 // The fix declares `let session: any` before the try block and calls
 // session?.dispose() in the catch.
 
-console.log("\nFix 2 — session disposed when session.prompt() throws");
+console.log("\nFix 2: session disposed when session.prompt() throws");
 
 {
   let disposeCalledOnThrow = false;
@@ -179,7 +179,7 @@ console.log("\nFix 2 — session disposed when session.prompt() throws");
   let threwBeforeAssign = false;
   let sessionRef: { dispose(): void } | undefined = undefined;
   try {
-    // session is never assigned — simulates createAgentSession throwing
+    // session is never assigned: simulates createAgentSession throwing
     throw new Error("createAgentSession failed");
   } catch (_err) {
     threwBeforeAssign = true;
@@ -204,7 +204,7 @@ console.log("\nFix 2 — session disposed when session.prompt() throws");
 // Fix: DefaultResourceLoader is created inside the retry loop so each attempt
 // gets its own isolated runtime.
 
-console.log("\nFix 3 — fresh DefaultResourceLoader created per retry attempt (not shared)");
+console.log("\nFix 3: fresh DefaultResourceLoader created per retry attempt (not shared)");
 
 {
   let loaderInstanceCount = 0;
@@ -244,7 +244,7 @@ console.log("\nFix 3 — fresh DefaultResourceLoader created per retry attempt (
 }
 
 {
-  // Contrast: the OLD (buggy) structure — loader created before the loop.
+  // Contrast: the OLD (buggy) structure: loader created before the loop.
   // Shows why sharing a single loader across retries is incorrect.
   let loaderInstanceCount = 0;
 
@@ -276,7 +276,7 @@ console.log("\nFix 3 — fresh DefaultResourceLoader created per retry attempt (
 
 {
   // Verify that when the loop exits early (output on first attempt), exactly
-  // one loader is created — no unnecessary extra reloads.
+  // one loader is created: no unnecessary extra reloads.
   let loaderInstanceCount = 0;
 
   class MockResourceLoader {
@@ -310,7 +310,7 @@ console.log("\nFix 3 — fresh DefaultResourceLoader created per retry attempt (
 // it re-prompts again. The loop exits when output is produced or when idle
 // resolves without a successful compaction (normal empty-output path → retry).
 
-console.log("\nFix 4 — iterative threshold compaction re-prompt (while loop, not single if)");
+console.log("\nFix 4: iterative threshold compaction re-prompt (while loop, not single if)");
 
 // Simulate the while-loop compaction re-prompt logic from prompt.ts.
 // Each "session" in the sequence can either:
@@ -340,7 +340,7 @@ function simulateCompactionLoop(
   return { output, rePromptCount };
 }
 
-// Single compaction — re-prompts once, produces output (original behaviour preserved)
+// Single compaction: re-prompts once, produces output (original behaviour preserved)
 {
   const result = simulateCompactionLoop([
     { output: "", successfulCompaction: true },
@@ -350,7 +350,7 @@ function simulateCompactionLoop(
   assert(result.output === "final answer", "single compaction: produces output after re-prompt");
 }
 
-// Two consecutive compactions — re-prompts twice, produces output (new behaviour)
+// Two consecutive compactions: re-prompts twice, produces output (new behaviour)
 {
   const result = simulateCompactionLoop([
     { output: "", successfulCompaction: true },
@@ -361,7 +361,7 @@ function simulateCompactionLoop(
   assert(result.output === "final answer", "two compactions: produces output on third attempt");
 }
 
-// Three consecutive compactions — re-prompts three times
+// Three consecutive compactions: re-prompts three times
 {
   const result = simulateCompactionLoop([
     { output: "", successfulCompaction: true },
@@ -373,7 +373,7 @@ function simulateCompactionLoop(
   assert(result.output === "final answer", "three compactions: produces output on fourth attempt");
 }
 
-// No compaction, no output — loop never entered, falls through to outer retry
+// No compaction, no output: loop never entered, falls through to outer retry
 {
   const result = simulateCompactionLoop([
     { output: "", successfulCompaction: false },
@@ -382,8 +382,8 @@ function simulateCompactionLoop(
   assert(result.output === "", "no compaction: empty output falls through to outer retry");
 }
 
-// Output produced on first run — loop never entered even if compaction flag is set
-// (output takes priority — the while condition is !output && successfulCompaction)
+// Output produced on first run: loop never entered even if compaction flag is set
+// (output takes priority: the while condition is !output && successfulCompaction)
 {
   const result = simulateCompactionLoop([
     { output: "immediate output", successfulCompaction: true },
@@ -398,8 +398,8 @@ function simulateCompactionLoop(
 // With the while loop this now re-prompts a second time and produces output.
 {
   const result = simulateCompactionLoop([
-    { output: "", successfulCompaction: true },  // first threshold — fix fires (was: if)
-    { output: "", successfulCompaction: true },  // second threshold — previously disposed session
+    { output: "", successfulCompaction: true },  // first threshold: fix fires (was: if)
+    { output: "", successfulCompaction: true },  // second threshold: previously disposed session
     { output: "recovered output", successfulCompaction: false },
   ]);
   assert(result.rePromptCount === 2, "pipeline failure case: second compaction now handled (was: session disposed)");
@@ -424,7 +424,7 @@ function simulateCompactionLoop(
 // Conditions that MUST trigger the loop:
 //   - output is empty AND lastStopReason === "length"
 
-console.log("\nFix 5 — stopReason=length continuation");
+console.log("\nFix 5: stopReason=length continuation");
 
 const MAX_LENGTH_CONTINUATIONS_TEST = 10;
 
@@ -450,7 +450,7 @@ function simulateLengthContinuationLoop(
   return { output, continuationCount };
 }
 
-// Single length truncation — sends one continuation, output produced
+// Single length truncation: sends one continuation, output produced
 {
   const result = simulateLengthContinuationLoop([
     { output: "", lastStopReason: "length" },
@@ -460,7 +460,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "finished work", "single length: output produced after continuation");
 }
 
-// Two consecutive length truncations — sends two continuations
+// Two consecutive length truncations: sends two continuations
 {
   const result = simulateLengthContinuationLoop([
     { output: "", lastStopReason: "length" },
@@ -471,7 +471,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "finished work", "two length truncations: output produced on third run");
 }
 
-// Max continuations exhausted — falls through to outer retry with no output
+// Max continuations exhausted: falls through to outer retry with no output
 {
   const sessions = Array.from({ length: MAX_LENGTH_CONTINUATIONS_TEST + 1 }, () => ({
     output: "",
@@ -482,7 +482,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "", "max continuations: empty output falls through to outer retry");
 }
 
-// 9 length truncations then output on the 10th continuation — succeeds (boundary)
+// 9 length truncations then output on the 10th continuation: succeeds (boundary)
 {
   const sessions: Array<{ output: string; lastStopReason: string | undefined }> = [
     ...Array.from({ length: 9 }, () => ({ output: "", lastStopReason: "length" as string | undefined })),
@@ -494,7 +494,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "last chance output", "9+1 length truncations: output recovered on 10th continuation");
 }
 
-// stopReason=stop with no output — loop never entered (not a length truncation)
+// stopReason=stop with no output: loop never entered (not a length truncation)
 {
   const result = simulateLengthContinuationLoop([
     { output: "", lastStopReason: "stop" },
@@ -503,7 +503,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "", "stopReason=stop: empty output falls through to outer retry");
 }
 
-// stopReason=toolUse with no output — loop never entered
+// stopReason=toolUse with no output: loop never entered
 {
   const result = simulateLengthContinuationLoop([
     { output: "", lastStopReason: "toolUse" },
@@ -511,7 +511,7 @@ function simulateLengthContinuationLoop(
   assert(result.continuationCount === 0, "stopReason=toolUse: loop never entered");
 }
 
-// stopReason=undefined (no message_end fired) — loop never entered
+// stopReason=undefined (no message_end fired): loop never entered
 {
   const result = simulateLengthContinuationLoop([
     { output: "", lastStopReason: undefined },
@@ -519,7 +519,7 @@ function simulateLengthContinuationLoop(
   assert(result.continuationCount === 0, "lastStopReason=undefined: loop never entered");
 }
 
-// stopReason=length but output is non-empty — loop never entered (!output is false)
+// stopReason=length but output is non-empty: loop never entered (!output is false)
 {
   const result = simulateLengthContinuationLoop([
     { output: "model produced text before cutoff", lastStopReason: "length" },
@@ -540,7 +540,7 @@ function simulateLengthContinuationLoop(
   assert(result.output === "## Changes\n\n...", "after a tool result: session context preserved, output recovered");
 }
 
-// Counter resets per attempt — separate invocations start at 0
+// Counter resets per attempt: separate invocations start at 0
 {
   function runAttempt(): { continuationCount: number } {
     const result = simulateLengthContinuationLoop([
@@ -562,7 +562,7 @@ function simulateLengthContinuationLoop(
 // (the model voluntarily stopped) distinguishes this from stopReason=length.
 // Previously: fell through to dispose-and-retry, same as "no response from model".
 // Fix: send one continuation "(Please write your response)" to the same session.
-// Single attempt only — if continuation also produces thinking-only output, falls
+// Single attempt only: if continuation also produces thinking-only output, falls
 // through to the existing retry path unchanged.
 //
 // Conditions that MUST trigger the continuation:
@@ -573,7 +573,7 @@ function simulateLengthContinuationLoop(
 //   - lastOutputTokens === 0 (model truly returned nothing, no tokens produced)
 //   - lastStopReason !== "stop" (length, error, toolUse, undefined)
 
-console.log("\nFix 6 — stopReason=stop thinking-only output continuation");
+console.log("\nFix 6: stopReason=stop thinking-only output continuation");
 
 // Simulate the single-attempt thinking-only continuation logic from prompt.ts.
 function simulateThinkingContinuation(
@@ -612,7 +612,7 @@ function simulateThinkingContinuation(
   assert(result.output === "", "thinking-only double: empty output falls through to outer retry");
 }
 
-// Truly no output (lastOutputTokens=0) — continuation NOT sent, retry immediately
+// Truly no output (lastOutputTokens=0): continuation NOT sent, retry immediately
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: "stop", lastOutputTokens: 0 }
@@ -621,7 +621,7 @@ function simulateThinkingContinuation(
   assert(result.output === "", "zero output tokens: falls through to retry unchanged");
 }
 
-// stopReason=length — continuation NOT sent (Fix 5 handles this case)
+// stopReason=length: continuation NOT sent (Fix 5 handles this case)
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: "length", lastOutputTokens: 100 }
@@ -629,7 +629,7 @@ function simulateThinkingContinuation(
   assert(result.continuationSent === false, "stopReason=length: thinking continuation not sent (Fix 5 handles it)");
 }
 
-// stopReason=error (terminated/connection abort) — continuation NOT sent
+// stopReason=error (terminated/connection abort): continuation NOT sent
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: "error", lastOutputTokens: 0 }
@@ -637,7 +637,7 @@ function simulateThinkingContinuation(
   assert(result.continuationSent === false, "stopReason=error: continuation not sent");
 }
 
-// stopReason=toolUse — continuation NOT sent
+// stopReason=toolUse: continuation NOT sent
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: "toolUse", lastOutputTokens: 180 }
@@ -645,7 +645,7 @@ function simulateThinkingContinuation(
   assert(result.continuationSent === false, "stopReason=toolUse: continuation not sent");
 }
 
-// lastStopReason=undefined (no message_end fired) — continuation NOT sent
+// lastStopReason=undefined (no message_end fired): continuation NOT sent
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: undefined, lastOutputTokens: 0 }
@@ -653,7 +653,7 @@ function simulateThinkingContinuation(
   assert(result.continuationSent === false, "lastStopReason=undefined: continuation not sent");
 }
 
-// Non-empty output — continuation NOT entered even with thinking tokens
+// Non-empty output: continuation NOT entered even with thinking tokens
 {
   const result = simulateThinkingContinuation(
     { output: "Model produced a proper response", lastStopReason: "stop", lastOutputTokens: 120 }
@@ -674,7 +674,7 @@ function simulateThinkingContinuation(
   assert(result.output.includes("auth.ts"), "after a tool result: session context preserved, model continues from where it left off");
 }
 
-// Provider returns no usage data (msg.usage undefined → lastOutputTokens=0) — no regression
+// Provider returns no usage data (msg.usage undefined → lastOutputTokens=0): no regression
 {
   const result = simulateThinkingContinuation(
     { output: "", lastStopReason: "stop", lastOutputTokens: 0 }

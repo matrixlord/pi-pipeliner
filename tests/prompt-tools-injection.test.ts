@@ -19,20 +19,20 @@ model: default_model
 
 Do something useful.`;
 
-// Case B: non-empty tools array — replaces existing tools: line
+// Case B: non-empty tools array: replaces existing tools: line
 const b1 = injectToolsContext(withFrontmatter, ["read", "grep", "find", "ls"]);
 assert(b1.includes("tools: read, grep, find, ls"), "non-empty tools: line rewritten with all tool names");
 assert(!b1.includes("tools: \n"), "old blank tools: line removed");
 assert(b1.includes("name: My Prompt"), "other frontmatter fields preserved");
 assert(b1.includes("Do something useful."), "body preserved");
 
-// Case C: empty tools array — writes No tools allowed
+// Case C: empty tools array: writes No tools allowed
 const c1 = injectToolsContext(withFrontmatter, []);
 assert(c1.includes("tools: No tools allowed"), "empty tools array writes No tools allowed");
 assert(c1.includes("name: My Prompt"), "other frontmatter fields preserved for empty tools");
 assert(c1.includes("Do something useful."), "body preserved for empty tools");
 
-// Frontmatter with no tools: line — appended
+// Frontmatter with no tools: line: appended
 const noToolsLine = `---
 name: My Prompt
 model: default_model
@@ -48,7 +48,7 @@ assert(appended.includes("Body text."), "body preserved when tools: line appende
 const appendedEmpty = injectToolsContext(noToolsLine, []);
 assert(appendedEmpty.includes("tools: No tools allowed"), "No tools allowed appended when tools: absent and array is empty");
 
-// No frontmatter at all — creates one
+// No frontmatter at all: creates one
 const noFrontmatter = "Just raw prompt content.";
 const created = injectToolsContext(noFrontmatter, ["read"]);
 assert(created.startsWith("---\n"), "frontmatter block created when none exists");
@@ -62,12 +62,12 @@ assert(createdEmpty.includes("tools: No tools allowed"), "No tools allowed writt
 const single = injectToolsContext(withFrontmatter, ["grep"]);
 assert(single.includes("tools: grep"), "single tool written correctly");
 
-// Malformed frontmatter (no closing ---) — returned unchanged
+// Malformed frontmatter (no closing ---): returned unchanged
 const malformed = "---\nname: Broken\n\nBody without closing delimiter.";
 const unchanged = injectToolsContext(malformed, ["read"]);
 assert(unchanged === malformed, "malformed frontmatter returned unchanged");
 
-// CRLF normalisation — treated same as LF
+// CRLF normalisation: treated same as LF
 const crlf = "---\r\nname: X\r\ntools: \r\n---\r\n\r\nBody.";
 const crlfResult = injectToolsContext(crlf, ["ls"]);
 assert(crlfResult.includes("tools: ls"), "CRLF line endings normalised before injection");

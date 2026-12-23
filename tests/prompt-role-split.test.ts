@@ -23,7 +23,7 @@ const variables = { "user:prompt": "implement todo X", "loop:dev:output": "dev o
 const devInput = '<input source="loop:dev:output">\ndev output\n</input>';
 const userInput = '<input source="user:prompt">\n# Original user prompt\nimplement todo X\n</input>';
 
-console.log("assemblePrompt — role file and inputs split");
+console.log("assemblePrompt: role file and inputs split");
 {
   const a: any = assemblePrompt({ id: "r", type: "prompt", path: "role.md", prepend: "{loop:dev:output}", append: "{user:prompt}" } as any, basePath, variables, false, { injectTools: false });
   assert(a.systemPrompt === "You are the Reviewer agent.", "systemPrompt is the role file only");
@@ -31,21 +31,21 @@ console.log("assemblePrompt — role file and inputs split");
   assert(a.promptUsed === `${devInput}\n\nYou are the Reviewer agent.\n\n\n${userInput}`, "promptUsed still holds every part in order");
 }
 
-console.log("\nassemblePrompt — no inputs keeps the role file as the user message");
+console.log("\nassemblePrompt: no inputs keeps the role file as the user message");
 {
   const a: any = assemblePrompt({ id: "r", type: "prompt", path: "role.md" } as any, basePath, variables, false, { injectTools: false });
   assert(a.systemPrompt === "", "no systemPrompt without inputs");
   assert(a.userPrompt === "You are the Reviewer agent.", "userPrompt is the role file");
 }
 
-console.log("\nassemblePrompt — tools context goes with the role file");
+console.log("\nassemblePrompt: tools context goes with the role file");
 {
   const a: any = assemblePrompt({ id: "r", type: "prompt", path: "role.md", append: "{user:prompt}", tools: ["read"] } as any, basePath, variables, false, { injectTools: true });
   assert(a.systemPrompt.includes("tools: read") && a.systemPrompt.includes("You are the Reviewer agent."), "injected tools land in systemPrompt");
   assert(!a.userPrompt.includes("tools: read"), "injected tools stay out of userPrompt");
 }
 
-console.log("\nexecutePrompt — role appended to the system prompt, inputs sent as the user message");
+console.log("\nexecutePrompt: role appended to the system prompt, inputs sent as the user message");
 {
   const mock: any = { replies: ["review done"] };
   (globalThis as any).__piMock = mock;
@@ -56,7 +56,7 @@ console.log("\nexecutePrompt — role appended to the system prompt, inputs sent
   assert(append.length === 2 && append[0] === "BASE" && append[1] === "You are the Reviewer agent.", "role file appended after the base append prompts");
 }
 
-console.log("\nexecutePrompt — no inputs sends the role file as the user message");
+console.log("\nexecutePrompt: no inputs sends the role file as the user message");
 {
   const mock: any = { replies: ["done"] };
   (globalThis as any).__piMock = mock;

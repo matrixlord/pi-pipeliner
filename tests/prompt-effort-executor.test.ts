@@ -1,5 +1,5 @@
 // Verifies that a prompt step's "effort" field reaches createAgentSession as
-// thinkingLevel, and is absent when the step has no effort — imports the real
+// thinkingLevel, and is absent when the step has no effort: imports the real
 // executor.ts with the mocked SDK so it catches real wiring bugs.
 //
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
@@ -27,7 +27,7 @@ const debugCtx: any = {
   modelRegistry: { find: () => undefined, hasConfiguredAuth: () => true },
 };
 
-console.log("prompt step effort — reaches the session as thinkingLevel");
+console.log("prompt step effort: reaches the session as thinkingLevel");
 
 {
   (globalThis as any).__piMock = { replies: ["done"] };
@@ -36,7 +36,7 @@ console.log("prompt step effort — reaches the session as thinkingLevel");
   assert((globalThis as any).__piMock.options.thinkingLevel === "high", "effort \"high\" passed to createAgentSession as thinkingLevel");
 }
 
-console.log("\nprompt step without effort — no thinkingLevel in session options");
+console.log("\nprompt step without effort: no thinkingLevel in session options");
 
 {
   (globalThis as any).__piMock = { replies: ["done"] };
@@ -48,5 +48,5 @@ delete (globalThis as any).__piMock;
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 // Every case that reaches the mock session leaves a MAX_WAIT_MS timer running in
-// prompt.ts's Promise.race — exit explicitly so this short-lived test process ends.
+// prompt.ts's Promise.race: exit explicitly so this short-lived test process ends.
 process.exit(failed > 0 ? 1 : 0);

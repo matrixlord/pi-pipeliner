@@ -119,7 +119,7 @@ export default function (pi: ExtensionAPI) {
         runningSteps,
         usage,
       };
-      // Animated pipeline indicator — spins for the entire execution duration
+      // Animated pipeline indicator: spins for the entire execution duration
       const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
       let spinnerTick = 0;
       const updateWidget = () => {

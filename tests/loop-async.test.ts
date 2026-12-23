@@ -199,7 +199,7 @@ console.log("\nDebug output of an async child is written as one block when it fi
   assert(lines[at("a first line") + 1].includes("a last line") && lines[at("a last line") + 1].includes("Loop variable updated: loop:a:output"), "a's block holds its lines and its variable update in order");
   assert(at("b last line") === at("b first line") + 1, "b's lines are not mixed with a's");
   assert(at("s first line") < at("a first line") && at("s last line") < at("a first line"), "the sync child's lines come before the async blocks that finish later");
-  assert(at("started async — its debug output is written when it finishes") !== -1, "the start of an async child is logged");
+  assert(at("started async; its debug output is written when it finishes") !== -1, "the start of an async child is logged");
   assert(lines.some(l => l.includes("Waiting for 2 running async child(ren) to finish: a, b")), "the wait at the end of the iteration lists running async children");
   resetDebugLogger();
   fs.rmSync(root, { recursive: true, force: true });

@@ -17,7 +17,7 @@ function assert(condition: boolean, message: string): void {
 // Rule from parser.ts:
 //   if (!Number.isInteger(r) || r <= 0) → error
 
-console.log("Parser — retry field validation on top-level prompt steps");
+console.log("Parser: retry field validation on top-level prompt steps");
 
 function validateRetry(value: any): { ok: true } | { ok: false; error: string } {
   // Exact condition from parser.ts
@@ -42,9 +42,9 @@ assert(validateRetry(true).ok === false, "retry: true rejected");
 
 // ─── Parser: retry in loop children ──────────────────────────────────────────
 
-console.log("\nParser — retry field validation on prompt step inside loop (validateLoopChildren)");
+console.log("\nParser: retry field validation on prompt step inside loop (validateLoopChildren)");
 
-// The loop children path uses the same validation expression — confirmed by reading parser.ts.
+// The loop children path uses the same validation expression: confirmed by reading parser.ts.
 // Inline the same logic to ensure the rule is consistent.
 function validateLoopChildRetry(value: any, childId: string, loopId: string): { ok: true } | { ok: false; error: string } {
   if (!Number.isInteger(value) || value <= 0) {
@@ -110,7 +110,7 @@ function simulateRetryLoop(responses: Array<string | null>, maxRetries: number):
   return { output, modelFailed: false, attemptsUsed };
 }
 
-// Case 1: Succeeds on first attempt — no retry used
+// Case 1: Succeeds on first attempt: no retry used
 {
   const r = simulateRetryLoop(["model output"], 3);
   assert(r.output === "model output", "success on attempt 1: output preserved");
@@ -126,14 +126,14 @@ function simulateRetryLoop(responses: Array<string | null>, maxRetries: number):
   assert(r.attemptsUsed === 2, "success on retry 1: exactly 2 attempts used");
 }
 
-// Case 3: All attempts fail — modelFailed
+// Case 3: All attempts fail: modelFailed
 {
   const r = simulateRetryLoop([null, null, null, null], 3);
   assert(r.modelFailed === true, "all attempts fail: modelFailed set");
   assert(r.attemptsUsed === 4, "all attempts fail: all 4 attempts exhausted");
 }
 
-// Case 4: No retry configured (retry absent → 0) — single attempt, immediate modelFailed
+// Case 4: No retry configured (retry absent → 0): single attempt, immediate modelFailed
 {
   const r = simulateRetryLoop([null], 0);
   assert(r.modelFailed === true, "retry:0 + no response → modelFailed after 1 attempt");
@@ -191,7 +191,7 @@ function simulateSummaryRetry(responses: Array<string | null>): { result: string
 
 // ─── Field absence defaults to 3 retries ─────────────────────────────────────
 
-console.log("\nField absence — absent retry defaults to 3");
+console.log("\nField absence: absent retry defaults to 3");
 
 // When retry is absent, (step as any).retry ?? 3 === 3.
 // The loop runs up to 4 times (attempt=0 to attempt<=3).

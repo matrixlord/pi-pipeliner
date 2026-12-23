@@ -1,6 +1,6 @@
 // Tests that executeLoop actually returns the correct shape when max iterations are reached.
 // Unlike loop-execution.test.ts (which inlines expressions), this test imports and calls
-// executeLoop directly — so it catches variable name typos and structural bugs in the real code.
+// executeLoop directly: so it catches variable name typos and structural bugs in the real code.
 //
 // Run with:
 //   node --import ~/.pi/agent/extensions/pipeliner/tests/mocks/hooks.mjs \
@@ -48,7 +48,7 @@ async function runLoop(max: number, outputEscapeCondition?: string) {
 
 // ─── max_iterations_reached: result shape ─────────────────────────────────────
 
-console.log("max_iterations_reached — result shape from real executeLoop");
+console.log("max_iterations_reached: result shape from real executeLoop");
 
 {
   const result = await runLoop(2);
@@ -65,7 +65,7 @@ console.log("max_iterations_reached — result shape from real executeLoop");
 
 // ─── max=1: single iteration exhausted ────────────────────────────────────────
 
-console.log("\nmax=1 — single iteration exhausted");
+console.log("\nmax=1: single iteration exhausted");
 
 {
   const result = await runLoop(1);
@@ -77,7 +77,7 @@ console.log("\nmax=1 — single iteration exhausted");
 
 // ─── escape condition met: does NOT fail ─────────────────────────────────────
 
-console.log("\noutput escape condition met — does not fail");
+console.log("\noutput escape condition met: does not fail");
 
 {
   // Use a child that returns "DONE" and set escape condition keyed to that child

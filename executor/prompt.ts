@@ -39,7 +39,7 @@ export function assemblePrompt(
     if (resolvedInput.includes(step.inputEscapeCondition)) {
       if (isDebug) {
         const cond = step.inputEscapeCondition;
-        debugLog(`Prompt "${step.id}" SKIPPED — input field escape condition "${cond}" matched in resolved input`);
+        debugLog(`Prompt "${step.id}" SKIPPED: input field escape condition "${cond}" matched in resolved input`);
       }
 
       return {
@@ -107,7 +107,7 @@ export function assemblePrompt(
       const val = JSON.stringify(vr.resolvedTo ?? "");
       let displayVal: string;
       if (!vr.resolvedTo && !(vr.id === "agents_md" && vr.type === "prompt")) {
-        // Unresolved reference — step hasn't run yet or doesn't exist
+        // Unresolved reference: step hasn't run yet or doesn't exist
         displayVal = '"" (unresolved)';
       } else {
         const maxPreview = 200;
@@ -162,7 +162,7 @@ export async function executePrompt(
     if (step.tools === undefined) {
       debugLog(`Session tools: (unrestricted)`);
     } else if (step.tools.length === 0) {
-      debugLog(`Session tools: (none — no tools allowed)`);
+      debugLog(`Session tools: (none, no tools allowed)`);
     } else {
       debugLog(`Session tools restricted to: [${step.tools.join(", ")}]`);
     }
@@ -209,11 +209,11 @@ export async function executePrompt(
       // Disable session-level auto-retry: the pipeliner owns the retry loop.
       // Session auto-retry sends agent.continue() to LM Studio before the
       // previous connection closes, causing cascading queued sessions (+N QUEUED).
-      // NOTE: this does NOT affect compaction — compaction is a separate code path.
+      // NOTE: this does NOT affect compaction: compaction is a separate code path.
       session.setAutoRetryEnabled(false);
 
-      // Idle tracking: resolve idlePromise only after the session is fully quiet —
-      // no agent run in flight AND no compaction in flight — confirmed for 300 ms.
+      // Idle tracking: resolve idlePromise only after the session is fully quiet:
+      // no agent run in flight AND no compaction in flight, confirmed for 300 ms.
       // The 300 ms window handles the race where compaction_start fires in a microtask
       // immediately after agent_end (before any macrotask). Without the window, we
       // would falsely declare idle and dispose the session mid-compaction.
@@ -234,7 +234,7 @@ export async function executePrompt(
 
       // Collect streaming text via events (non-blocking, TUI-safe).
       // Reset on every tool call so only the text after the final tool call
-      // is captured — discarding the model's intermediate reasoning.
+      // is captured, discarding the model's intermediate reasoning.
       let accumulatedText = "";
       let successfulCompaction = false;
       let lastStopReason: string | undefined;
@@ -280,7 +280,7 @@ export async function executePrompt(
           if (identicalToolCalls >= MAX_IDENTICAL_TOOL_CALLS && !toolLoopDetected) {
             toolLoopDetected = true;
             if (isDebug) {
-              debugLog(`  [session] ${MAX_IDENTICAL_TOOL_CALLS} identical consecutive tool calls — aborting session`);
+              debugLog(`  [session] ${MAX_IDENTICAL_TOOL_CALLS} identical consecutive tool calls, aborting session`);
             }
             void session.abort();
           }
@@ -357,7 +357,7 @@ export async function executePrompt(
         successfulCompaction = false;
         accumulatedText = "";
         if (isDebug) {
-          debugLog(`  [session] compaction_end: threshold compaction succeeded — re-prompting compacted session`);
+          debugLog(`  [session] compaction_end: threshold compaction succeeded, re-prompting compacted session`);
         }
         const rePromptIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt(userPrompt);
@@ -372,7 +372,7 @@ export async function executePrompt(
       // stopReason=length with no output: the model was cut off mid-response
       // (typically while generating a tool call), leaving accumulatedText empty.
       // Send a continuation to the same session instead of discarding it.
-      // Counter resets per attempt — each new session gets its own budget of 10.
+      // Counter resets per attempt: each new session gets its own budget of 10.
       let lengthContinuationCount = 0;
       while (!output && lastStopReason === "length" && lengthContinuationCount < MAX_LENGTH_CONTINUATIONS) {
         lengthContinuationCount++;
@@ -381,7 +381,7 @@ export async function executePrompt(
         successfulCompaction = false;
         if (idleTimer) clearTimeout(idleTimer);
         if (isDebug) {
-          debugLog(`  [session] stopReason=length with no output — sending continuation (${lengthContinuationCount}/${MAX_LENGTH_CONTINUATIONS})`);
+          debugLog(`  [session] stopReason=length with no output, sending continuation (${lengthContinuationCount}/${MAX_LENGTH_CONTINUATIONS})`);
         }
         const lengthContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt("(Continue. Focus on your original instructions)");
@@ -395,13 +395,13 @@ export async function executePrompt(
 
       // stopReason=stop with thinking-only output (Qwen3 reasoning_content, no text_delta):
       // The model produced non-text tokens then stopped without writing a response.
-      // Send one continuation before falling through to retry — single attempt only.
+      // Send one continuation before falling through to retry: single attempt only.
       if (!output && lastStopReason === "stop" && lastOutputTokens > 0) {
         accumulatedText = "";
         successfulCompaction = false;
         if (idleTimer) clearTimeout(idleTimer);
         if (isDebug) {
-          debugLog(`  [session] stopReason=stop with thinking-only output (${lastOutputTokens} tokens) — sending continuation`);
+          debugLog(`  [session] stopReason=stop with thinking-only output (${lastOutputTokens} tokens), sending continuation`);
         }
         const thinkingContIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt("(Please write your response)");
@@ -425,7 +425,7 @@ export async function executePrompt(
         debugLog(`Prompt "${step.id}" succeeded on retry ${attempt}/${maxRetries}`);
       }
 
-      // Validator loop — run within the same session (continued conversation)
+      // Validator loop: run within the same session (continued conversation)
       if (validatorPath) {
         if (isDebug) {
           debugLog(`  [validator] initial model response (${output.length} chars):\n${output}`);
@@ -470,7 +470,7 @@ export async function executePrompt(
 
         if (!validatorPassed) {
           if (isDebug) {
-            debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts — pipeline failing`);
+            debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts, pipeline failing`);
           }
           return { output, validatorFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
@@ -688,7 +688,7 @@ export function findPromptFile(promptName: string, _pipelineFilePath: string): s
   const homePromptsPath = `${process.env.HOME || ""}/.pi/prompts/${promptName}`;
   if (fs.existsSync(homePromptsPath)) return homePromptsPath;
 
-  // {extension-folder}/prompts/<file>.md — static from extension dir
+  // {extension-folder}/prompts/<file>.md: static from extension dir
   const extensionPromptsPath = `${EXTENSION_BASE_PATH}/prompts/${promptName}`;
   if (fs.existsSync(extensionPromptsPath)) return extensionPromptsPath;
 

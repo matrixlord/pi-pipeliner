@@ -17,7 +17,7 @@ const promptResult = {
 
 const loopResult = { stepId: "loop1", iterations: 3, stoppedBecause: "max_iterations_reached", childrenResults: [], timestamp: Date.now() };
 
-// Test 1: Single prompt step report — output preview shown
+// Test 1: Single prompt step report: output preview shown
 const pipelineExec1 = { pipelinePath: "/test/pipeline.json", steps: [promptResult as any], totalDurationMs: 500, startTime: Date.now(), endTime: Date.now() };
 const report1 = generateReport(pipelineExec1);
 assert(report1.includes("Prompt Step"), "report contains Prompt Step label");
@@ -30,7 +30,7 @@ const loopChildrenResults = [
   { stepId: "iteration_2.c1", output: "child output 2", timestamp: Date.now() },
 ];
 
-// Need to set stoppedBecause properly — let me fix the loop result type
+// Need to set stoppedBecause properly: let me fix the loop result type
 const typedLoopResult = Object.assign({}, loopResult, { iterations: 3 }) as any;
 typedLoopResult.stoppedBecause = "max_iterations_reached";
 typedLoopResult.childrenResults = loopChildrenResults;
@@ -89,7 +89,7 @@ const report11 = generateReport(pipelineExec11 as any);
 assert(report11.includes("PIPELINE FAILED"), "failure banner shown when pipeline.failed is true");
 assert(report11.includes('Step "p_fail" returned no response from model'), "failure reason shown in banner");
 assert(report11.includes("Prompt Step (FAILED)"), "prompt step label shows FAILED");
-assert(report11.includes("Status: FAILED — no response from model"), "FAILED status line shown for modelFailed step");
+assert(report11.includes("Status: FAILED: no response from model"), "FAILED status line shown for modelFailed step");
 assert(!report11.includes("Prompt preview:"), "no prompt preview shown for a failed step");
 
 // Test 1b: long output is truncated at 300 chars with ellipsis

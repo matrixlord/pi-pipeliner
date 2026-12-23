@@ -19,7 +19,7 @@ function assert(condition: boolean, message: string): void {
 
 // ─── Parser: validator field validation ──────────────────────────────────────
 
-console.log("Parser — validator field validation on top-level prompt steps");
+console.log("Parser: validator field validation on top-level prompt steps");
 
 function validateValidatorField(value: any): { ok: true } | { ok: false; error: string } {
   // Exact condition from parser.ts
@@ -39,14 +39,14 @@ assert(validateValidatorField([]).ok === false, "validator: array rejected");
 
 // ─── Parser: validator in loop children ──────────────────────────────────────
 
-console.log("\nParser — validator field validation in loop children");
+console.log("\nParser: validator field validation in loop children");
 
 assert(validateValidatorField("check.sh").ok === true, "validator in loop child: script name accepted");
 assert(validateValidatorField("").ok === false, "validator in loop child: empty string rejected");
 
 // ─── parsePipeline: validator field accepted ──────────────────────────────────
 
-console.log("\nParsePipeline — validator field passes parse-time validation");
+console.log("\nParsePipeline: validator field passes parse-time validation");
 
 {
   const pipeline = JSON.stringify([{
@@ -101,7 +101,7 @@ console.log("\nParsePipeline — validator field passes parse-time validation");
 
 // ─── validatePipeline: validator script path resolution ──────────────────────
 
-console.log("\nValidatePipeline — validator script file resolution");
+console.log("\nValidatePipeline: validator script file resolution");
 
 const tmpDir = fs.mkdtempSync(`${process.env.TEMP || "/tmp"}/pipeliner-validator-test-`);
 const tmpScriptsDir = path.join(tmpDir, ".pi", "scripts");

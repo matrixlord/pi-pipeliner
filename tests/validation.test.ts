@@ -14,7 +14,7 @@ console.log("validatePipeline tests");
 // Isolated fixture dir for every "existing file" case below. The fixture names
 // are unique (not "hello.md") so resolvePromptPath /
 // resolveScriptPath's project-first search (${process.cwd()}/.pi/prompts,
-// .pi/scripts) never matches the real project's files — resolution falls
+// .pi/scripts) never matches the real project's files: resolution falls
 // through to the basePath-relative fallback for prompts (BASE_PATH's
 // directory), and scripts are referenced by absolute path since
 // resolveScriptPath has no basePath-relative fallback.
@@ -23,7 +23,7 @@ const FIXTURE_PROMPT = "zz_fixture.md";
 fs.writeFileSync(`${fixtureRoot}/${FIXTURE_PROMPT}`, "# fixture prompt");
 const FIXTURE_SH = `${fixtureRoot}/zz_fixture.sh`;
 fs.writeFileSync(FIXTURE_SH, "#!/bin/bash\necho fixture\n");
-// basePath for every validatePipeline call below — its directory is what the
+// basePath for every validatePipeline call below: its directory is what the
 // relative-path fallback in resolvePromptPath resolves against.
 const BASE_PATH = `${fixtureRoot}/test.json`;
 
@@ -35,7 +35,7 @@ fs.mkdirSync(testPromptsDir, { recursive: true });
 fs.writeFileSync(`${testPromptsDir}/val_test.md`, "# validation prompt\nTest content");
 
 try {
-  // Test: Valid prompt path with .md extension — uses project-level search which includes test file
+  // Test: Valid prompt path with .md extension: uses project-level search which includes test file
   const validPromptPathMd = JSON.stringify([{ id: "p1", type: "prompt", path: "val_test.md" }]);
   let parseResult = parsePipeline(validPromptPathMd);
   assert(parseResult.success === true, "parse succeeds for prompt with existing .md");
@@ -60,7 +60,7 @@ try {
   try { fs.rmSync(testPromptsDir, { recursive: true }); } catch (e) {}
 }
 
-// Test loop with prompt child — parse succeeds but validation depends on file existence in search paths
+// Test loop with prompt child: parse succeeds but validation depends on file existence in search paths
 try {
   const nonExistingPrompt = JSON.stringify([{ id: "p1", type: "prompt", path: "does_not_exist_abc.md" }]);
   let parseResult2 = parsePipeline(nonExistingPrompt);
@@ -72,7 +72,7 @@ try {
 
 } catch (e) {}
 
-// Test: Loop validation — loop with valid structure but nonexistent child prompts
+// Test: Loop validation: loop with valid structure but nonexistent child prompts
 try {
   // Use a very unique name that won't accidentally exist anywhere in search paths
   const missingChildPrompt = JSON.stringify([{ id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c2": "[DONE]" }, children: [{ id: "c2", type: "prompt", path: `zzz_missing_child_${Date.now()}.md` }] }]);
@@ -98,7 +98,7 @@ try {
 
 } catch (e) { console.error(e); }
 
-// Test: Absolute path — validatePipeline checks .md for relative paths only; absolute goes straight to existsSync
+// Test: Absolute path: validatePipeline checks .md for relative paths only; absolute goes straight to existsSync
 try {
   const tmpFile = `${fixtureRoot}/abs_test.md`;
   fs.writeFileSync(tmpFile, "# abs test");
