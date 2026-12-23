@@ -138,7 +138,10 @@ export const promptExecutor: StepExecutor = {
     }
 
     if (result.modelFailed) {
-      if (isDebug) debugLog(`Prompt step "${step.id}" FAILED: ${result.modelError || "model returned no response"}`);
+      if (isDebug) {
+        debugLog(`Prompt step "${step.id}" FAILED: ${result.modelError || "model returned no response"}`);
+        debugLog(`  prompt used (${(result.promptUsed || "").length} chars):\n${result.promptUsed}`);
+      }
       return {
         stepId: step.id,
         output: result.output || "(no response from model)",
@@ -153,7 +156,10 @@ export const promptExecutor: StepExecutor = {
     }
 
     if (result.validatorFailed) {
-      if (isDebug) debugLog(`Prompt step "${step.id}" FAILED: output validation exhausted after ${10} attempts`);
+      if (isDebug) {
+        debugLog(`Prompt step "${step.id}" FAILED: output validation exhausted after ${10} attempts`);
+        debugLog(`  prompt used (${(result.promptUsed || "").length} chars):\n${result.promptUsed}`);
+      }
       return {
         stepId: step.id,
         output: result.output || "",
