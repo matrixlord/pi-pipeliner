@@ -183,6 +183,19 @@ const loopNegativeMax = JSON.stringify([{ id: "l1", type: "loop", max: -5, outpu
 result = parsePipeline(loopNegativeMax);
 assert(result.success === false && result.error !== undefined, "loop with negative max fails");
 
+for (const max of ["1.5", "0.5", "1e999", '"2"']) {
+  const loop = `{ "id": "l1", "type": "loop", "max": ${max}, "outputEscapeCondition": { "c1": "X" }, "children": [{ "id": "c1", "type": "wait" }] }`;
+  result = parsePipeline(`[${loop}]`);
+  assert(result.success === false && result.error === 'Loop step "l1" max must be a positive integer', `loop with max=${max} fails`);
+  result = parsePipeline(`[{ "id": "outer", "type": "loop", "max": 2, "outputEscapeCondition": { "l1": "X" }, "children": [${loop}] }]`);
+  assert(result.success === false && result.error === 'Loop step "l1" (nested in "outer") max must be a positive integer', `nested loop with max=${max} fails`);
+}
+
+for (const max of ["1", "2.0"]) {
+  result = parsePipeline(`[{ "id": "l1", "type": "loop", "max": ${max}, "outputEscapeCondition": { "c1": "X" }, "children": [{ "id": "c1", "type": "wait" }] }]`);
+  assert(result.success === true, `loop with max=${max} accepted`);
+}
+
 const loopMissingOutputEscCond = JSON.stringify([{ id: "l1", type: "loop", max: 5, children: [{ id: "c1", type: "prompt", path: "a.md" }] }]);
 result = parsePipeline(loopMissingOutputEscCond);
 assert(result.success === false && result.error !== undefined, "loop without outputEscapeCondition fails");

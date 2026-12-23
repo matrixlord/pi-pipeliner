@@ -231,7 +231,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `max` | yes | Most rounds to run. If the loop has not ended by then, the pipeline stops as failed |
+| `max` | yes | Most rounds to run, a whole number of at least `1`. If the loop has not ended by then, the pipeline stops as failed |
 | `children` | yes | Steps to run each round. Any type, loops included |
 | `outputEscapeCondition` | yes | `{ "<child id>": "<text>" }`. The loop ends after a round in which every named child's output contains its text |
 | `input`, `inputEscapeCondition` | no | Checked before every round. On a match the loop ends and the pipeline continues with the next step |

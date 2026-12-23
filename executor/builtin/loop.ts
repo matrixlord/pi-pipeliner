@@ -39,7 +39,7 @@ export const loopExecutor: StepExecutor = {
 
   validate(step, ctx) {
     const p = label(step, ctx.loopId);
-    if (typeof step.max !== "number" || step.max <= 0) return `${p} max must be a positive number`;
+    if (!Number.isInteger(step.max) || step.max <= 0) return `${p} max must be a positive integer`;
     if (!Array.isArray(step.children) || step.children.length === 0) return `${p} children must be a non-empty array`;
     if ("isolated" in step && typeof step.isolated !== "boolean") return `${p} isolated must be a boolean`;
     if ("greedy" in step && typeof step.greedy !== "boolean") return `${p} greedy must be a boolean`;
