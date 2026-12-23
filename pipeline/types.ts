@@ -2,7 +2,19 @@ export type PipelineStep =
   | PromptStep
   | LoopStep
   | PythonStep
-  | BashStep;
+  | BashStep
+  | WaitStep
+  | CustomStep;
+
+export interface CustomStep {
+  id: string;
+  type: string;
+  input?: string;
+  inputEscapeCondition?: string;
+  async?: boolean;
+  persistOnFailure?: boolean;
+  [key: string]: any;
+}
 
 export interface PromptStep {
   id: string;
@@ -16,6 +28,9 @@ export interface PromptStep {
   retry?: number;
   validator?: string;
   model?: string;      // "provider/model-id" override; falls back to the session's default model when absent
+  effort?: string;     // pi thinking level for this step; falls back to the session's defaultThinkingLevel when absent
+  async?: boolean;
+  persistOnFailure?: boolean;
 }
 
 export interface LoopStep {
@@ -26,9 +41,19 @@ export interface LoopStep {
   inputEscapeCondition?: string;
   outputEscapeCondition: Record<string, string>;
   children: PipelineStep[];
-  summarize?: boolean;
-  summaryWordLimit?: number;
-  summaryPromptPath?: string;
+  summary?: LoopSummaryConfig;
+  isolated?: boolean;
+  greedy?: boolean;
+  async?: boolean;
+  persistOnFailure?: boolean;
+}
+
+export interface LoopSummaryConfig {
+  type?: string;
+  path?: string;
+  validator?: string;
+  wordLimit?: number;
+  [key: string]: any;
 }
 
 export interface PythonStep {
@@ -40,6 +65,8 @@ export interface PythonStep {
   input?: string;
   inputEscapeCondition?: string;
   timeout?: number;
+  async?: boolean;
+  persistOnFailure?: boolean;
 }
 
 export interface BashStep {
@@ -50,6 +77,13 @@ export interface BashStep {
   input?: string;
   inputEscapeCondition?: string;
   timeout?: number;
+  async?: boolean;
+  persistOnFailure?: boolean;
+}
+
+export interface WaitStep {
+  id: string;
+  type: "wait";
 }
 
 export interface VariableValue {
@@ -125,11 +159,23 @@ export interface LoopExecutionResult extends LoopIterationResult {
   childrenResults: (PromptExecutionResult | PythonCallResult | BashCallResult | LoopExecutionResult)[];
 }
 
+export interface CustomExecutionResult {
+  stepId: string;
+  stepType?: string;
+  output?: string;
+  escaped?: true | { reason: string };
+  failed?: boolean;
+  failReason?: string;
+  timestamp: number;
+  [key: string]: any;
+}
+
 export type ExecutionStepResult =
   | PromptExecutionResult
   | PythonCallResult
   | BashCallResult
-  | LoopExecutionResult;
+  | LoopExecutionResult
+  | CustomExecutionResult;
 
 export interface PipelineExecutionResult {
   pipelinePath: string;

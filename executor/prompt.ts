@@ -1,28 +1,33 @@
 import type { PromptStep, VariableValue } from "../pipeline/types.js";
-import { extractVariables } from "../pipeline/parser.js";
+import { extractVariables } from "../pipeline/helpers.js";
 import * as fs from "fs";
 import { dirname, join } from "path";
 import { spawn } from "child_process";
 
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { debugLog } from "../debug-logger.js";
+import { trackSessionUsage } from "./session-usage.js";
+import type { StepUsage } from "./usage-tracker.js";
 
 const MAX_VALIDATOR_RETRIES = 10;
 const MAX_LENGTH_CONTINUATIONS = 10;
+const MAX_IDENTICAL_TOOL_CALLS = 10;
 
 // This file lives one directory below the extension root (executor/prompt.ts),
 // so the extension root is one level up from this file's own directory.
 const EXTENSION_BASE_PATH = dirname(dirname(new URL(import.meta.url).pathname));
 
-export async function executePrompt(
+export type AssembledPrompt =
+  | { escaped: true; output: string; variableResolutions: []; inputResolutions: Array<{ original: string; resolved: string }>; promptUsed: string; timestamp: number }
+  | { escaped?: undefined; promptUsed: string; systemPrompt: string; userPrompt: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; resolvedPath: string };
+
+export function assemblePrompt(
   step: PromptStep,
   basePath: string,
   variables: VariableValue,
-  debugCtx: any,
-  model?: Model<any>
-): Promise<{ output?: string; modelFailed?: boolean; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
-  const isDebug = !!(debugCtx as any).isDebug;
-
+  isDebug: boolean,
+  options: { injectTools: boolean }
+): AssembledPrompt {
   // Resolve standalone input field and check escape condition BEFORE anything else
   if (step.input && step.inputEscapeCondition) {
     let resolvedInput = resolveVariablesInString(step.input, variables);
@@ -38,13 +43,13 @@ export async function executePrompt(
       }
 
       const resolvedInput = resolveVariablesInString(step.input!, variables);
-      return { 
-        escaped: true, 
-        output: "", 
+      return {
+        escaped: true,
+        output: "",
         variableResolutions: [],
         inputResolutions: [{ original: step!.input || '', resolved: resolvedInput }],
         promptUsed: step.input,
-        timestamp: Date.now() 
+        timestamp: Date.now(),
       };
     }
   }
@@ -67,7 +72,7 @@ export async function executePrompt(
     debugLog(`Prompt content length: ${promptContent.length} chars`);
   }
 
-  if (step.tools !== undefined) {
+  if (options.injectTools && step.tools !== undefined) {
     promptContent = injectToolsContext(promptContent, step.tools);
     if (isDebug) {
       const label = step.tools.length > 0 ? `[${step.tools.join(", ")}]` : "No tools allowed";
@@ -126,6 +131,9 @@ export async function executePrompt(
   // Assemble prompt: prepend \n\n content \n\n append (matching original structure)
   const parts = [prependText, promptContent, appendText].filter(s => s.length > 0);
   const promptUsed = parts.join("\n\n").trim();
+  const inputs = [prependText, appendText].filter(s => s.length > 0).join("\n\n").trim();
+  const systemPrompt = inputs ? promptContent.trim() : "";
+  const userPrompt = inputs || promptUsed;
 
   // Build the final resolution records for report output (simple text-level)
   const variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }> = [];
@@ -139,6 +147,23 @@ export async function executePrompt(
     const varsUsed = extractVariables(appendStr);
     variableResolutions.push({ original: appendStr, resolved: appendText, variablesUsed: varsUsed });
   }
+
+  return { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath };
+}
+
+export async function executePrompt(
+  step: PromptStep,
+  basePath: string,
+  variables: VariableValue,
+  debugCtx: any,
+  model: Model<any> | undefined,
+  usage: StepUsage
+): Promise<{ output?: string; modelFailed?: boolean; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
+  const isDebug = !!(debugCtx as any).isDebug;
+
+  const assembled = assemblePrompt(step, basePath, variables, isDebug, { injectTools: true });
+  if (assembled.escaped) return assembled as any;
+  const { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath } = assembled;
 
   if (isDebug) {
     if (step.tools === undefined) {
@@ -160,13 +185,14 @@ export async function executePrompt(
       if (isDebug) {
         debugLog(`Prompt "${step.id}" retry ${attempt}/${maxRetries} (model returned no response on attempt ${attempt})`);
       }
-      await new Promise<void>((r) => setTimeout(r, 10_000));
+      await new Promise<void>((r) => setTimeout(r, 10_000 * 2 ** (attempt - 1)));
     }
 
     const resourceLoader = new DefaultResourceLoader({
       cwd: process.cwd(),
       agentDir: getAgentDir(),
       systemPromptOverride: (base) => base ?? " ",
+      appendSystemPromptOverride: (base) => (systemPrompt ? [...base, systemPrompt] : base),
     });
     await resourceLoader.reload();
 
@@ -181,7 +207,11 @@ export async function executePrompt(
       if (step.tools && step.tools.length > 0) {
         sessionOptions.tools = step.tools;
       }
+      if (step.effort) {
+        sessionOptions.thinkingLevel = step.effort;
+      }
       ({ session } = await createAgentSession(sessionOptions));
+      trackSessionUsage(session, usage);
 
       // Disable session-level auto-retry: the pipeliner owns the retry loop.
       // Session auto-retry sends agent.continue() to LM Studio before the
@@ -216,6 +246,9 @@ export async function executePrompt(
       let successfulCompaction = false;
       let lastStopReason: string | undefined;
       let lastOutputTokens = 0;
+      let lastToolCallKey = "";
+      let identicalToolCalls = 0;
+      let toolLoopDetected = false;
       session.subscribe((event: any) => {
         // --- idle state machine ---
         if (event.type === "agent_start") {
@@ -247,6 +280,16 @@ export async function executePrompt(
             const raw = JSON.stringify(event.args);
             const args = raw.length > 300 ? raw.slice(0, 300) + "…" : raw;
             debugLog(`  [tool] → ${event.toolName}(${args})`);
+          }
+          const toolCallKey = `${event.toolName}:${JSON.stringify(event.args)}`;
+          identicalToolCalls = toolCallKey === lastToolCallKey ? identicalToolCalls + 1 : 1;
+          lastToolCallKey = toolCallKey;
+          if (identicalToolCalls >= MAX_IDENTICAL_TOOL_CALLS && !toolLoopDetected) {
+            toolLoopDetected = true;
+            if (isDebug) {
+              debugLog(`  [session] ${MAX_IDENTICAL_TOOL_CALLS} identical consecutive tool calls — aborting session`);
+            }
+            void session.abort();
           }
         } else if (event.type === "tool_execution_end") {
           if (isDebug) {
@@ -284,7 +327,7 @@ export async function executePrompt(
       });
 
       // Send prompt and wait for completion (proper SDK method)
-      await session.prompt(promptUsed.trim());
+      await session.prompt(userPrompt);
 
       // Wait for the full cycle: prompt → (overflow → compact → continue)* → idle.
       // session.prompt() resolves as soon as the first agent run ends, which is BEFORE
@@ -295,6 +338,17 @@ export async function executePrompt(
         new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
       ]);
       if (idleTimer) clearTimeout(idleTimer);
+
+      if (toolLoopDetected) {
+        session.dispose();
+        if (isDebug) {
+          debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: tool call loop`);
+        }
+        if (attempt === maxRetries) {
+          return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+        }
+        continue;
+      }
 
       output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
 
@@ -313,7 +367,7 @@ export async function executePrompt(
           debugLog(`  [session] compaction_end: threshold compaction succeeded — re-prompting compacted session`);
         }
         const rePromptIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
-        await session.prompt(promptUsed.trim());
+        await session.prompt(userPrompt);
         await Promise.race([
           rePromptIdlePromise,
           new Promise<void>((r) => setTimeout(r, MAX_WAIT_MS)),
@@ -435,8 +489,12 @@ export async function executePrompt(
     } catch (err) {
       session?.dispose();
       const errMsg = err instanceof Error ? err.message : String(err);
-      output = `(model error: ${errMsg})`;
-      break; // Don't retry on session errors
+      if (isDebug) {
+        debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: model error: ${errMsg}`);
+      }
+      if (attempt === maxRetries) {
+        return { output: `(model error: ${errMsg})`, modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+      }
     }
   }
 
@@ -480,19 +538,19 @@ export function resolveVariablesInString(
 
       // Special: {agents_md:prompt} → AGENTS.md content
       if (id === "agents_md" && type === "prompt") {
-        result = result.replace(match, agentsMdContent || "");
+        result = result.replace(match, () => agentsMdContent || "");
         continue;
       }
 
       // Special: {user:prompt} → labelled block
       if (id === "user" && type === "prompt") {
         const raw = allVars["user:prompt"] ?? "";
-        result = result.replace(match, `# Original user prompt\n${raw}`);
+        result = result.replace(match, () => `# Original user prompt\n${raw}`);
         continue;
       }
 
       if (key in allVars) {
-        result = result.replace(match, allVars[key]);
+        result = result.replace(match, () => allVars[key]);
       } else if (type === "output" && `${id}:output` in allVars) {
         // Step output not yet available → resolve to empty string (no error)
         result = result.replace(match, "");
@@ -511,7 +569,7 @@ interface ResolveDetailedResult {
   varDetails: Array<{ id: string; type: string; resolvedTo: string }>;
 }
 
-function resolveVariablesDetailed(
+export function resolveVariablesDetailed(
   str: string,
   variables: VariableValue,
   agentsMdContent?: string
@@ -562,7 +620,11 @@ function resolveVariablesDetailed(
         resolvedValue = "";
       }
 
-      finalText = finalText.replace(match, resolvedValue);
+      const isNewLine = id === "new" && type === "line";
+      const wrappedValue = !isNewLine && resolvedValue
+        ? `<input source="${key}">\n${resolvedValue}\n</input>`
+        : resolvedValue;
+      finalText = finalText.replace(match, () => wrappedValue);
       varDetails.push({ id: id, type: type, resolvedTo: resolvedValue });
     }
   }
@@ -591,7 +653,7 @@ export function injectToolsContext(content: string, tools: string[]): string {
   return `---\n${updatedFm}\n---\n\n${body}`;
 }
 
-async function runValidatorScript(scriptPath: string, input: string): Promise<{ exitCode: number; stdout: string }> {
+export async function runValidatorScript(scriptPath: string, input: string): Promise<{ exitCode: number; stdout: string }> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -609,7 +671,7 @@ async function runValidatorScript(scriptPath: string, input: string): Promise<{ 
   });
 }
 
-function findPromptFile(promptName: string, _pipelineFilePath: string): string {
+export function findPromptFile(promptName: string, _pipelineFilePath: string): string {
   if (!promptName.endsWith(".md")) {
     throw new Error(`Prompt file must end with .md extension`);
   }

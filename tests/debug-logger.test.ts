@@ -27,6 +27,7 @@ try {
 
   const logPath = getLogPath();
   assert(logPath !== null && typeof logPath === "string", "initDebugLogger sets a non-null log path (simulated git root)");
+  assert(/\/pipeliner-debug-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-test\.log$/.test(logPath ?? ""), "log file name is the prefix, the timestamp, then the pipeline name");
 
   if (logPath) {
     debugLog("test message one");

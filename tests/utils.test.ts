@@ -1,5 +1,5 @@
 import * as fs from "fs";
-import { findPipelineFile } from "../utils.js";
+import { findPipelineFile, formatDuration } from "../utils.js";
 
 let passed = 0;
 let failed = 0;
@@ -28,8 +28,8 @@ try {
   const noProjectDir = `${tmpRoot}/no-project`;
   fs.mkdirSync(noProjectDir, { recursive: true });
   const fakeHome = `${tmpRoot}/home`;
-  fs.mkdirSync(`${fakeHome}/.pi/agent/pipelines`, { recursive: true });
-  fs.writeFileSync(`${fakeHome}/.pi/agent/pipelines/home_pipe.json`, "{}");
+  fs.mkdirSync(`${fakeHome}/.pi/pipelines`, { recursive: true });
+  fs.writeFileSync(`${fakeHome}/.pi/pipelines/home_pipe.json`, "{}");
   process.env.HOME = fakeHome;
 
   try {
@@ -61,8 +61,8 @@ try {
   fs.mkdirSync(`${projWithHomeDir}/.pi/pipelines`, { recursive: true });
   fs.writeFileSync(`${projWithHomeDir}/.pi/pipelines/priority_pipe.json`, "{}");
   const priorityHome = `${tmpRoot}/priority-home`;
-  fs.mkdirSync(`${priorityHome}/.pi/agent/pipelines`, { recursive: true });
-  fs.writeFileSync(`${priorityHome}/.pi/agent/pipelines/priority_pipe.json`, "{}");
+  fs.mkdirSync(`${priorityHome}/.pi/pipelines`, { recursive: true });
+  fs.writeFileSync(`${priorityHome}/.pi/pipelines/priority_pipe.json`, "{}");
   process.env.HOME = priorityHome;
 
   try {
@@ -92,6 +92,24 @@ try {
 } finally {
   process.env.HOME = origHome;
   try { fs.rmSync(tmpRoot, { recursive: true }); } catch (e) {}
+}
+
+console.log("\nformatDuration tests");
+
+const durations: [number, string][] = [
+  [0, "0s"],
+  [499, "0s"],
+  [500, "1s"],
+  [59499, "59s"],
+  [59500, "1m 0s"],
+  [1981670, "33m 2s"],
+  [3599500, "1h 0s"],
+  [3605000, "1h 5s"],
+  [7384000, "2h 3m 4s"],
+  [90061000, "25h 1m 1s"],
+];
+for (const [ms, expected] of durations) {
+  assert(formatDuration(ms) === expected, `formatDuration(${ms}) is "${expected}"`);
 }
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

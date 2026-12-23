@@ -64,16 +64,16 @@ function resolveVariablesInStringTest(str: string, variables: Record<string, str
         continue;
       }
       if (id === "agents_md" && type === "prompt") {
-        result = result.replace(match, agentsMdContent || "");
+        result = result.replace(match, () => agentsMdContent || "");
         continue;
       }
       if (id === "user" && type === "prompt") {
         const raw = allVars["user:prompt"] ?? "";
-        result = result.replace(match, `# Original user prompt\n${raw}`);
+        result = result.replace(match, () => `# Original user prompt\n${raw}`);
         continue;
       }
       if (key in allVars) {
-        result = result.replace(match, allVars[key]);
+        result = result.replace(match, () => allVars[key]);
       } else if (type === "output" && `${id}:output` in allVars) {
         result = result.replace(match, "");
       } else {

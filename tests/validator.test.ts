@@ -29,7 +29,7 @@ function validateValidatorField(value: any): { ok: true } | { ok: false; error: 
   return { ok: true };
 }
 
-assert(validateValidatorField("validate-reviewer-response.sh").ok === true, "validator: script name accepted");
+assert(validateValidatorField("validate-output.sh").ok === true, "validator: script name accepted");
 assert(validateValidatorField("my-validator.sh").ok === true, "validator: any non-empty string accepted");
 assert(validateValidatorField("").ok === false, "validator: empty string rejected");
 assert(validateValidatorField("   ").ok === false, "validator: whitespace-only string rejected");
@@ -53,7 +53,7 @@ console.log("\nParsePipeline — validator field passes parse-time validation");
     id: "step1",
     type: "prompt",
     path: "hello.md",
-    validator: "validate-reviewer-response.sh"
+    validator: "validate-output.sh"
   }]);
   const result = parsePipeline(pipeline);
   assert(result.success === true, "parsePipeline accepts validator field on prompt step");
@@ -69,7 +69,7 @@ console.log("\nParsePipeline — validator field passes parse-time validation");
       id: "child1",
       type: "prompt",
       path: "hello.md",
-      validator: "validate-reviewer-response.sh"
+      validator: "validate-output.sh"
     }]
   }]);
   const result = parsePipeline(pipeline);
@@ -199,7 +199,7 @@ function validatorModelResponseLog(output: string): string {
 
 // Initial response is logged before the first validator attempt
 {
-  const output = "# Frontend Review\n\n## Verdict\n{{APPROVED}}";
+  const output = "# Review\n\n## Verdict\n{{APPROVED}}";
   const log = validatorInitialResponseLog(output);
   assert(log.includes("[validator] initial model response"), "initial response log has correct label");
   assert(log.includes(`(${output.length} chars)`), "initial response log includes char count");
@@ -239,7 +239,7 @@ function validatorModelResponseLog(output: string): string {
 
 // Subsequent model response log is same format as initial
 {
-  const output = "# Frontend Review\n\n## Verdict\n{{NEEDS CHANGES}}";
+  const output = "# Review\n\n## Verdict\n{{NEEDS CHANGES}}";
   const log = validatorModelResponseLog(output);
   assert(log.includes("[validator] model response"), "model response log has correct label");
   assert(log.includes(`(${output.length} chars)`), "model response log includes char count");

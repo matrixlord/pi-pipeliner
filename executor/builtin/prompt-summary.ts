@@ -1,0 +1,57 @@
+import type { SummaryConfig, SummarizeContext, SummarySession, SummaryValidateContext } from "../registry.js";
+import { resolveModel } from "./model.js";
+import { trackSessionUsage } from "../session-usage.js";
+
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+export function validatePromptSummaryConfig(config: SummaryConfig, ctx: SummaryValidateContext): string | null {
+  const p = `Loop step "${ctx.loopId}": summary`;
+  if ("model" in config) {
+    const model = config.model;
+    const slash = typeof model === "string" ? model.indexOf("/") : -1;
+    if (slash <= 0 || slash === model.length - 1) {
+      return `${p}.model must be in "provider/model-id" form, got ${JSON.stringify(model)}`;
+    }
+  }
+  if ("effort" in config && !THINKING_LEVELS.includes(config.effort)) {
+    return `${p}.effort must be one of ${THINKING_LEVELS.join(", ")}`;
+  }
+  return null;
+}
+
+export async function summarizeWithPrompt(prompt: string, config: SummaryConfig, ctx: SummarizeContext): Promise<SummarySession> {
+  const resolution = resolveModel(config.model, ctx.debugCtx);
+  if (resolution.error) throw new Error(resolution.error);
+
+  const { createAgentSession, SessionManager } = await import("@earendil-works/pi-coding-agent");
+  const { session } = await createAgentSession({
+    sessionManager: SessionManager.inMemory(),
+    model: resolution.model,
+    cwd: process.cwd(),
+    tools: [],
+    ...(config.effort ? { thinkingLevel: config.effort } : {}),
+  });
+
+  trackSessionUsage(session, ctx.usage);
+
+  let text = "";
+  session.subscribe((event: any) => {
+    if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
+      text += event.assistantMessageEvent.delta;
+    }
+  });
+
+  const send = async (message: string): Promise<string> => {
+    text = "";
+    await session.prompt(message);
+    return text.trim();
+  };
+
+  try {
+    const output = await send(`tool: No tools allowed\n\n${prompt.trim()}`);
+    return { output, reply: send, dispose: () => session.dispose() };
+  } catch (err) {
+    session.dispose();
+    throw err;
+  }
+}

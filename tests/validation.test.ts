@@ -257,53 +257,43 @@ try {
   }
 } catch (e) {}
 
-// F-01: summaryPromptPath file existence validation
-console.log("\nF-01 summaryPromptPath validation tests");
+// F-01: summary.path and summary.validator file existence validation
+console.log("\nF-01 summary file validation tests");
 
-// loop with summaryPromptPath pointing to a non-existent file fails validation
-try {
-  const loopMissingSummaryPath = JSON.stringify([{
+const summaryLoop = (summary: any) => {
+  const pr = parsePipeline(JSON.stringify([{
     id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-    summaryPromptPath: `zzz_missing_summary_${Date.now()}.md`,
+    summary,
     children: [{ id: "c1", type: "prompt", path: FIXTURE_PROMPT }]
-  }]);
-  const prMissing = parsePipeline(loopMissingSummaryPath);
-  if (prMissing.success) {
-    const vrMissing = validatePipeline(prMissing.pipeline!, BASE_PATH);
-    assert(vrMissing.success === false && Array.isArray(vrMissing.errors) && vrMissing.errors.some(e => e.includes("summaryPromptPath")), "loop with non-existent summaryPromptPath fails validation");
-  }
-} catch (e) {}
+  }]));
+  if (!pr.success) throw new Error(pr.error);
+  return { pipeline: pr.pipeline!, result: validatePipeline(pr.pipeline!, BASE_PATH) };
+};
 
-// loop with summaryPromptPath alone (no summarize: true) passes validation — summaryPromptPath implies summarize
-try {
+{
+  const { result } = summaryLoop({ path: `zzz_missing_summary_${Date.now()}.md` });
+  assert(result.success === false && result.errors!.some(e => e.includes("summary.path file not found")), "missing summary.path fails validation");
+}
+{
   const tmpSummaryPath = `${fixtureRoot}/tmp_summary_${Date.now()}.md`;
   fs.writeFileSync(tmpSummaryPath, "# custom summary prompt");
-  const loopExistingSummaryPath = JSON.stringify([{
-    id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-    summaryPromptPath: tmpSummaryPath,
-    children: [{ id: "c1", type: "prompt", path: FIXTURE_PROMPT }]
-  }]);
-  const prExist = parsePipeline(loopExistingSummaryPath);
-  if (prExist.success) {
-    const vrExist = validatePipeline(prExist.pipeline!, BASE_PATH);
-    assert(vrExist.success === true, "loop with summaryPromptPath alone (no summarize: true) passes validation");
-  }
-  try { fs.unlinkSync(tmpSummaryPath); } catch (e) {}
-} catch (e) {}
-
-// loop with summarize: true but no summaryPromptPath still passes validation
-try {
-  const loopNoSummaryPath = JSON.stringify([{
-    id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-    summarize: true,
-    children: [{ id: "c1", type: "prompt", path: FIXTURE_PROMPT }]
-  }]);
-  const prNoPath = parsePipeline(loopNoSummaryPath);
-  if (prNoPath.success) {
-    const vrNoPath = validatePipeline(prNoPath.pipeline!, BASE_PATH);
-    assert(vrNoPath.success === true, "loop with summarize: true but no summaryPromptPath passes validation");
-  }
-} catch (e) {}
+  const { result, pipeline } = summaryLoop({ path: tmpSummaryPath });
+  assert(result.success === true, "existing summary.path passes validation");
+  assert((pipeline[0] as any).summary.path === tmpSummaryPath, "summary.path stored as resolved path");
+}
+{
+  const { result } = summaryLoop({ validator: `${fixtureRoot}/zzz_missing_${Date.now()}.sh` });
+  assert(result.success === false && result.errors!.some(e => e.includes("summary.validator script not found")), "missing summary.validator fails validation");
+}
+{
+  const { result, pipeline } = summaryLoop({ validator: FIXTURE_SH });
+  assert(result.success === true, "existing summary.validator passes validation");
+  assert((pipeline[0] as any).summary.validator === FIXTURE_SH, "summary.validator stored as resolved path");
+}
+{
+  const { result } = summaryLoop({});
+  assert(result.success === true, "summary without path or validator passes validation");
+}
 
 try { fs.rmSync(fixtureRoot, { recursive: true }); } catch (e) {}
 

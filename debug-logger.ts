@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 let logFilePath: string | null = null;
 
@@ -16,7 +17,7 @@ export function initDebugLogger(pipelinePath: string): void {
     }
     
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    logFilePath = path.join(logsDir, `pipeliner-debug-${timestamp}.log`);
+    logFilePath = path.join(logsDir, `pipeliner-debug-${timestamp}-${path.basename(pipelinePath, ".json")}.log`);
   } catch (err) {
     // Fallback to ~/.pi/agent/pipeliner-debug.log
     const homeLogs = `${process.env.HOME || ""}/.pi/agent`;
@@ -50,16 +51,47 @@ function findProjectRoot(dir: string): string {
   return process.cwd();
 }
 
+const logFileOverride = new AsyncLocalStorage<string>();
+
+function currentLogPath(): string | null {
+  return logFileOverride.getStore() ?? logFilePath;
+}
+
+export async function withDebugLogFile<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  return logFileOverride.run(filePath, fn);
+}
+
 export function debugLog(message: string): void {
-  if (!logFilePath) return;
+  if (!currentLogPath()) return;
 
   const timestamp = new Date().toISOString();
-  const output = `[${timestamp}] ${message}\n`;
+  writeDebugText(`[${timestamp}] ${message}\n`);
+}
 
+function writeDebugText(text: string): void {
+  const buffer = debugBuffer.getStore();
+  if (buffer) {
+    buffer.push(text);
+    return;
+  }
+  const filePath = currentLogPath();
+  if (!filePath) return;
   try {
-    fs.appendFileSync(logFilePath, output);
+    fs.appendFileSync(filePath, text);
   } catch (err) {
     // Silently fail — don't break pipeline execution
+  }
+}
+
+const debugBuffer = new AsyncLocalStorage<string[]>();
+
+export async function withBufferedDebugLog<T>(fn: () => Promise<T>): Promise<T> {
+  const buffer: string[] = [];
+  try {
+    return await debugBuffer.run(buffer, fn);
+  } finally {
+    if (buffer.length > 0) writeDebugText(buffer.join(""));
   }
 }
 

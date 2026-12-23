@@ -3,9 +3,9 @@
 // executeLoop directly — so it catches variable name typos and structural bugs in the real code.
 //
 // Run with:
-//   node --import .pi/extensions/pipeliner/tests/mocks/hooks.mjs \
+//   node --import ~/.pi/agent/extensions/pipeliner/tests/mocks/hooks.mjs \
 //        --experimental-strip-types \
-//        .pi/extensions/pipeliner/tests/loop-max-iterations.test.ts
+//        ~/.pi/agent/extensions/pipeliner/tests/loop-max-iterations.test.ts
 
 import { executeLoop } from "../executor/loop.js";
 

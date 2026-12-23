@@ -1,7 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parsePipeline, validatePipeline } from "./pipeline/parser.js";
 import { executePipeline } from "./executor/executor.js";
+import { UsageTracker } from "./executor/usage-tracker.js";
+import { RunningSteps } from "./executor/running-steps.js";
 import { generateReport } from "./reporter/report.js";
+import { loadExecutorPlugins } from "./executor/loader.js";
 import { findPipelineFile } from "./utils.js";
 import { initDebugLogger, resetDebugLogger, debugLogSection, debugLog, getLogPath } from "./debug-logger.js";
 import * as fs from "fs";
@@ -32,15 +35,6 @@ export default function (pi: ExtensionAPI) {
       const pipelineName = parts[0];
       const userPrompt = parts.slice(1).join(" ");
 
-      // Real-time progress via footer status (non-blocking, always visible)
-      let currentStepId = "";
-      const updateStatus = (stepId: string) => {
-        if (stepId !== currentStepId) {
-          currentStepId = stepId;
-          ctx.ui.setStatus("pipeliner", `Executing: ${stepId}`);
-        }
-      };
-
       // Find pipeline file using the search order
       const baseDir = process.cwd();
       let foundPipeline: { path: string; fullPath: string; searchLocations: string[] };
@@ -60,6 +54,11 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify(errorMsg, "error");
         ctx.ui.setWorkingVisible(false);
         return { success: false, error: errorMsg };
+      }
+
+      const pluginLoad = await loadExecutorPlugins();
+      for (const warning of pluginLoad.warnings) {
+        ctx.ui.notify(warning, "warning");
       }
 
       const parseResult = parsePipeline(pipelineContent);
@@ -94,9 +93,20 @@ export default function (pi: ExtensionAPI) {
         debugLog(`Search locations: ${foundPipeline.searchLocations.join(", ")}`);
         debugLog(`Steps: ${pipelineData.length} (${pipelineData.map((s: any) => `${s.id}:${s.type}`).join(", ")})`);
         debugLog(`User prompt: ${userPrompt || "(none)"}`);
+        if (pluginLoad.loaded.length === 0) {
+          debugLog(`Executor plugins: (none loaded)`);
+        }
+        for (const plugin of pluginLoad.loaded) {
+          const overrides = plugin.overrides ? ` (overrides ${plugin.overrides.source}${plugin.overrides.origin ? `: ${plugin.overrides.origin}` : ""})` : "";
+          debugLog(`Executor plugin loaded: type "${plugin.type}" [${plugin.source}] ${plugin.origin}${overrides}`);
+        }
+        for (const warning of pluginLoad.warnings) {
+          debugLog(`[WARN] ${warning}`);
+        }
       }
 
-      const breadcrumbState = { current: "" };
+      const runningSteps = new RunningSteps();
+      const usage = new UsageTracker();
       const debugCtx = {
         ui: ctx.ui,
         isIdle: () => ctx.isIdle(),
@@ -105,23 +115,27 @@ export default function (pi: ExtensionAPI) {
         modelRegistry: ctx.modelRegistry,
         pipelinePath: foundPipeline.fullPath,
         searchLocations: foundPipeline.searchLocations,
-        updateStatus,
         isDebug: debugMode,
-        breadcrumbState,
+        runningSteps,
+        usage,
       };
       // Animated pipeline indicator — spins for the entire execution duration
       const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
       let spinnerTick = 0;
-      const widgetLabel = `Running pipeline: ${foundPipeline.path}...`;
       const updateWidget = () => {
-        const line = breadcrumbState.current
-          ? `${spinnerFrames[spinnerTick % spinnerFrames.length]}  ${breadcrumbState.current}`
-          : `${spinnerFrames[spinnerTick % spinnerFrames.length]}  ${widgetLabel}`;
+        const line = `${spinnerFrames[spinnerTick % spinnerFrames.length]}  Running pipeline: ${pipelineName}`;
         ctx.ui.setWidget("pipeline-running", [line]);
         spinnerTick++;
       };
+      let runningText = "";
+      const updateRunning = () => {
+        const text = runningSteps.lines().join("\n");
+        if (text === runningText) return;
+        runningText = text;
+        ctx.ui.notify(text, "info");
+      };
       updateWidget();
-      const spinnerInterval = setInterval(updateWidget, 80);
+      const spinnerInterval = setInterval(() => { updateWidget(); updateRunning(); }, 80);
 
       let executionResult;
       try {
@@ -133,18 +147,16 @@ export default function (pi: ExtensionAPI) {
         );
       } finally {
         clearInterval(spinnerInterval);
+        updateRunning();
         ctx.ui.setWidget("pipeline-running", undefined);
         ctx.ui.setWorkingMessage(undefined);
       }
 
+      let report = [generateReport(executionResult, foundPipeline), usage.report()].filter(Boolean).join("\n\n");
       // Append log path to report in debug mode
-      let report = generateReport(executionResult, foundPipeline);
       if (debugMode && logPath) {
         report += `\n\nFull debug log: ${logPath}`;
       }
-
-      // Clear status when done
-      ctx.ui.setStatus("pipeliner", undefined);
 
       // Always display the report via notify (command handlers don't auto-display return values)
       const reportNotifyType = executionResult.failed ? "error" : "info";

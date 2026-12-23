@@ -528,17 +528,16 @@ function simulateLengthContinuationLoop(
   assert(result.output === "model produced text before cutoff", "length with non-empty output: output returned directly");
 }
 
-// Exact log case from pipeliner-debug-2026-06-02T17-49-11-992Z.log:
-// grep tool result received, then stopReason=length with output=16384, accumulatedText=0
+// Tool result received, then stopReason=length with no text
 // Previously: disposed session → retried from scratch (lost all context)
 // Now: sends continuation → model finishes its response
 {
   const result = simulateLengthContinuationLoop([
-    { output: "", lastStopReason: "length" },      // grep done, model cut off mid-response
-    { output: "## Backend Changes\n\n...", lastStopReason: "stop" }, // continuation → model finishes
+    { output: "", lastStopReason: "length" },      // tool done, model cut off mid-response
+    { output: "## Changes\n\n...", lastStopReason: "stop" }, // continuation → model finishes
   ]);
-  assert(result.continuationCount === 1, "log case: one continuation sent to same session");
-  assert(result.output === "## Backend Changes\n\n...", "log case: session context preserved, output recovered");
+  assert(result.continuationCount === 1, "after a tool result: one continuation sent to same session");
+  assert(result.output === "## Changes\n\n...", "after a tool result: session context preserved, output recovered");
 }
 
 // Counter resets per attempt — separate invocations start at 0
@@ -596,17 +595,17 @@ function simulateThinkingContinuation(
 // Thinking-only → continuation sent → model produces text
 {
   const result = simulateThinkingContinuation(
-    { output: "", lastStopReason: "stop", lastOutputTokens: 47 },
-    { output: "## Summary\n\nImplemented the depart WS action..." }
+    { output: "", lastStopReason: "stop", lastOutputTokens: 50 },
+    { output: "## Summary\n\nImplemented the login form..." }
   );
   assert(result.continuationSent === true, "thinking-only: continuation sent");
-  assert(result.output === "## Summary\n\nImplemented the depart WS action...", "thinking-only: model text returned after continuation");
+  assert(result.output === "## Summary\n\nImplemented the login form...", "thinking-only: model text returned after continuation");
 }
 
 // Thinking-only → continuation also thinking-only → falls through to retry
 {
   const result = simulateThinkingContinuation(
-    { output: "", lastStopReason: "stop", lastOutputTokens: 47 },
+    { output: "", lastStopReason: "stop", lastOutputTokens: 50 },
     { output: "" }
   );
   assert(result.continuationSent === true, "thinking-only double: continuation still sent");
@@ -625,7 +624,7 @@ function simulateThinkingContinuation(
 // stopReason=length — continuation NOT sent (Fix 5 handles this case)
 {
   const result = simulateThinkingContinuation(
-    { output: "", lastStopReason: "length", lastOutputTokens: 16384 }
+    { output: "", lastStopReason: "length", lastOutputTokens: 100 }
   );
   assert(result.continuationSent === false, "stopReason=length: thinking continuation not sent (Fix 5 handles it)");
 }
@@ -663,16 +662,16 @@ function simulateThinkingContinuation(
   assert(result.output === "Model produced a proper response", "non-empty output: returned directly");
 }
 
-// Exact log case: find result received, stopReason=stop, output=47 thinking tokens, input=71895
-// Previously: disposed session → retried from scratch (lost entire 71K token context)
+// Tool result received, then stopReason=stop with thinking tokens only
+// Previously: disposed session → retried from scratch (lost all context)
 // Now: sends continuation → model writes its response from accumulated context
 {
   const result = simulateThinkingContinuation(
-    { output: "", lastStopReason: "stop", lastOutputTokens: 47 },
-    { output: "I need to read wsconnections.go to implement the WS depart handler..." }
+    { output: "", lastStopReason: "stop", lastOutputTokens: 50 },
+    { output: "I need to read auth.ts to implement the login form..." }
   );
-  assert(result.continuationSent === true, "log case: continuation sent after thinking-only at 71K tokens");
-  assert(result.output.includes("wsconnections.go"), "log case: session context preserved, model continues from where it left off");
+  assert(result.continuationSent === true, "after a tool result: continuation sent after thinking-only");
+  assert(result.output.includes("auth.ts"), "after a tool result: session context preserved, model continues from where it left off");
 }
 
 // Provider returns no usage data (msg.usage undefined → lastOutputTokens=0) — no regression

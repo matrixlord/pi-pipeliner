@@ -1,9 +1,17 @@
 import type { LoopStep, PipelineStep, VariableValue, ExecutionStepResult } from "../pipeline/types.js";
 import { debugLog } from "../debug-logger.js";
-import { buildSummaryPrompt, type RanChild } from "./loop-summary-utils.js";
-import { createAgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
+import { AsyncSteps } from "./async-steps.js";
+import { buildSummaryPrompt, addSummaryHeader, stripSummaryHeader, DEFAULT_SUMMARY_TYPE, type RanChild } from "./loop-summary-utils.js";
+import { runValidatorScript } from "./prompt.js";
+import { getExecutor, type SummaryConfig, type SummarySession } from "./registry.js";
+import { buildPluginHelpers } from "./plugin-api.js";
+import { showSummarizer } from "./running-steps.js";
+import { childOrder } from "./greedy-order.js";
+import { UsageTracker } from "./usage-tracker.js";
 
 export { buildSummaryPrompt } from "./loop-summary-utils.js";
+
+const MAX_SUMMARY_VALIDATOR_RETRIES = 10;
 
 export async function executeLoop(
   loop: LoopStep,
@@ -21,14 +29,17 @@ export async function executeLoop(
   const outputEscapeCondition = loop.outputEscapeCondition;
   const inputField = loop.input ?? "";
   const inputEscapeCond = loop.inputEscapeCondition ?? "";
-  const summarize = loop.summarize === true || !!(loop as any).summaryPromptPath;
-  const summaryWordLimit = loop.summaryWordLimit ?? 300;
-  const summaryPromptPath = (loop as any).summaryPromptPath as string | undefined;
+  const summaryConfig: SummaryConfig | undefined = loop.summary;
+  const summarize = summaryConfig !== undefined;
+  const summaryType = summaryConfig?.type ?? DEFAULT_SUMMARY_TYPE;
+  const summaryWordLimit = summaryConfig?.wordLimit ?? 300;
+  const summaryPromptPath = summaryConfig?.path;
+  const summaryValidator = summaryConfig?.validator;
 
   if (isDebug) {
-    debugLog(`Loop "${loop.id}" starting: max=${maxIterations}, output escape condition=${JSON.stringify(outputEscapeCondition ?? null)}`);
+    debugLog(`Loop "${loop.id}" starting: max=${maxIterations}, output escape condition=${JSON.stringify(outputEscapeCondition ?? null)}${loop.greedy ? ", greedy" : ""}`);
     if (summarize) {
-      debugLog(`  Loop has summarize=true, summaryWordLimit=${summaryWordLimit}${summaryPromptPath ? `, summaryPromptPath=${summaryPromptPath}` : ""}`);
+      debugLog(`  Loop has summary: type=${summaryType}, wordLimit=${summaryWordLimit}${summaryPromptPath ? `, path=${summaryPromptPath}` : ""}${summaryValidator ? `, validator=${summaryValidator}` : ""}`);
     }
     if (inputField && inputEscapeCond) {
       debugLog(`  Loop has input field and inputEscapeCondition — will check before each iteration`);
@@ -37,17 +48,23 @@ export async function executeLoop(
     }
   }
 
+  if (loop.isolated) {
+    const cleared = Object.keys(parentVariables).filter(k => k.startsWith(`${childScope}:`));
+    for (const key of cleared) delete parentVariables[key];
+    if (isDebug) {
+      debugLog(`  Loop is isolated — cleared ${cleared.length} variable(s) under ${childScope}: ${cleared.join(", ") || "(none)"}`);
+    }
+  }
+
   let currentSummary: string | undefined;
   const allChildrenResults: Array<any> = [];
+  const escapeIds = new Set(Object.keys(outputEscapeCondition ?? {}));
+  let runFirst = new Set<string>();
 
   while (iteration < maxIterations) {
     iteration++;
 
     const loopBreadcrumb = `${parentBreadcrumb ? parentBreadcrumb + " -> " : ""}${loop.id} ${iteration}/${maxIterations}`;
-
-    if (debugCtx?.ui) {
-      (debugCtx.ui as any).notify(`Loop "${loop.id}" – iteration ${iteration}/${maxIterations} starting`, "info");
-    }
 
     if (isDebug) {
       debugLog(`--- ${loopBreadcrumb} ---`);
@@ -126,62 +143,124 @@ export async function executeLoop(
       childResults.push(inputMarker);
     }
 
-    for (const child of loop.children) {
-      if (debugCtx?.ui) {
-        (debugCtx.ui as any).notify(`Step "${child.id}" (${child.type}) starting – iteration ${iteration}`, "info");
+    const settled: any[] = new Array(loop.children.length);
+    const outputs: string[] = new Array(loop.children.length);
+    const asyncChildren = new AsyncSteps(childScope, isDebug, { one: "Child", many: "child(ren)" });
+    let failure: { child: PipelineStep; reason: string } | undefined;
+    let thrown: { error: unknown } | undefined;
+    const order = childOrder(loop.children, escapeIds, runFirst);
+    const missed = new Set<string>();
+
+    if (isDebug && runFirst.size > 0) {
+      debugLog(`  Greedy: ${[...runFirst].join(", ")} run first; the other escape-condition children start after they finish`);
+    }
+
+    const finishChild = (index: number, child: PipelineStep, stepResult: ExecutionStepResult) => {
+      const result: any = { ...stepResult, stepId: `iteration_${iteration}.${child.id}` };
+      settled[index] = result;
+
+      if (result.modelFailed || result.failed) {
+        failure ??= {
+          child,
+          reason: result.failReason || `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) returned no response from model`,
+        };
+        return;
       }
 
-      const stepResult = await executeChildStep(child, basePath, parentVariables, debugCtx, childScope, loopBreadcrumb);
-      const result: any = { ...stepResult, stepId: `iteration_${iteration}.${child.id}` };
-
-      // Child model failure — return immediately, no summary
-      if (result.modelFailed || result.failed) {
-        childResults.push(result);
-        allChildrenResults.push(...childResults);
-
-        const failReason = result.failReason ||
-          `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) returned no response from model`;
+      if (!result.noOutput) {
+        // Use summary as fallback for loop children that have no direct output
+        // (a nested loop with summarize:true stores its summary in parentVariables
+        // via childScope:output; using it here prevents the outer loop from
+        // overwriting that key with an empty string)
+        const stepOutput = result.output ?? (result as any).summary ?? "";
+        parentVariables[`${childScope}:${child.id}:output`] = stepOutput;
+        outputs[index] = stepOutput;
 
         if (isDebug) {
-          debugLog(`[ERROR] Loop "${loop.id}" stopped: ${failReason}`);
+          debugLog(`Loop variable updated: ${childScope}:${child.id}:output (${stepOutput.length} chars)`);
         }
-        if (debugCtx?.ui) {
-          (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: child "${child.id}" failed — no response from model`, "error");
-        }
-
-        return {
-          iterations: iteration,
-          stoppedBecause: "child_step_failed",
-          childrenResults: allChildrenResults,
-          failed: true,
-          failReason,
-          summary: currentSummary,
-        };
       }
 
+      if (loop.greedy && escapeIds.has(child.id) && !(parentVariables[`${childScope}:${child.id}:output`] ?? "").includes(outputEscapeCondition[child.id])) {
+        missed.add(child.id);
+        if (isDebug) {
+          debugLog(`  Greedy: "${child.id}" missed its escape condition — no further child starts`);
+        }
+      }
+    };
+
+    for (let position = 0; position < order.length && !failure && !thrown && missed.size === 0; position++) {
+      const index = order[position];
+      const child = loop.children[index];
+
+      if (escapeIds.has(child.id) && !runFirst.has(child.id)) {
+        await asyncChildren.waitFor([...runFirst]);
+      }
+      await asyncChildren.waitBefore(child);
+      if (failure || thrown || missed.size > 0) break;
+
+      if ((child as any).async === true) {
+        asyncChildren.start(child.id, async () => {
+          finishChild(index, child, await executeChildStep(child, basePath, parentVariables, debugCtx, childScope, loopBreadcrumb));
+        }, (error) => { thrown ??= { error }; });
+        continue;
+      }
+
+      try {
+        finishChild(index, child, await executeChildStep(child, basePath, parentVariables, debugCtx, childScope, loopBreadcrumb));
+      } catch (error) {
+        thrown = { error };
+      }
+    }
+
+    await asyncChildren.waitAll();
+
+    for (let index = 0; index < loop.children.length; index++) {
+      const result = settled[index];
+      if (!result) continue;
       childResults.push(result);
-
-      // Use summary as fallback for loop children that have no direct output
-      // (a nested loop with summarize:true stores its summary in parentVariables
-      // via childScope:output; using it here prevents the outer loop from
-      // overwriting that key with an empty string)
-      const stepOutput = result.output ?? (result as any).summary ?? "";
-      parentVariables[`${childScope}:${child.id}:output`] = stepOutput;
-
-      if (isDebug) {
-        debugLog(`Loop variable updated: ${childScope}:${child.id}:output (${stepOutput.length} chars)`);
-      }
-
-      if (debugCtx?.ui) {
-        (debugCtx.ui as any).notify(`Step "${child.id}" (${child.type}) done – iteration ${iteration}`, "info");
-      }
-
-      // Track for summary
-      ranChildren.push({ id: child.id, output: stepOutput, inputSkipped: result.escaped !== undefined || (result as any).stoppedBecause === "input_escape_condition_met" });
-
+      if (result.modelFailed || result.failed || result.noOutput) continue;
+      ranChildren.push({
+        id: loop.children[index].id,
+        output: outputs[index],
+        inputSkipped: result.escaped !== undefined || result.stoppedBecause === "input_escape_condition_met",
+      });
     }
 
     allChildrenResults.push(...childResults);
+
+    if (thrown) throw thrown.error;
+
+    // Child model failure — return once running async children finish, no summary
+    if (failure) {
+      if (isDebug) {
+        debugLog(`[ERROR] Loop "${loop.id}" stopped: ${failure.reason}`);
+      }
+      if (debugCtx?.ui) {
+        (debugCtx.ui as any).notify(`Loop "${loop.id}" stopped: child "${failure.child.id}" failed — no response from model`, "error");
+      }
+
+      return {
+        iterations: iteration,
+        stoppedBecause: "child_step_failed",
+        childrenResults: allChildrenResults,
+        failed: true,
+        failReason: failure.reason,
+        summary: currentSummary,
+      };
+    }
+
+    if (loop.greedy) {
+      for (let index = 0; index < loop.children.length; index++) {
+        const id = loop.children[index].id;
+        if (settled[index] || !escapeIds.has(id)) continue;
+        delete parentVariables[`${childScope}:${id}:output`];
+        if (isDebug) {
+          debugLog(`  Greedy: "${id}" did not run — ${childScope}:${id}:output erased`);
+        }
+      }
+      runFirst = missed;
+    }
 
     // Check output escape after all children have run for this iteration
     if (checkOutputEscapeConditionMet(outputEscapeCondition, childScope, parentVariables)) {
@@ -190,19 +269,20 @@ export async function executeLoop(
 
     // Step 4: generate summary if enabled and at least one child ran
     if (summarize && ranChildren.length > 0) {
-      const prevSummary = parentVariables[`${childScope}:output`] ?? "";
-      const summaryPromptText = buildSummaryPrompt(ranChildren, prevSummary, summaryWordLimit, summaryPromptPath);
+      const prevSummary = stripSummaryHeader(parentVariables[`${childScope}:output`] ?? "");
+      const summaryPromptText = buildSummaryPrompt(ranChildren, prevSummary, iteration, summaryWordLimit, summaryPromptPath);
 
       if (isDebug) {
         debugLog(`Summary call for loop "${loop.id}" iteration ${iteration}:`);
         debugLog(`  prompt sent (${summaryPromptText.length} chars): ${summaryPromptText}`);
       }
 
-      const newSummary = await callSummaryModel(summaryPromptText, (debugCtx as any).model, loop.id, iteration, childScope, isDebug);
+      const hideSummarizer = showSummarizer(debugCtx, summaryType, `${loopBreadcrumb} -> summary`);
+      const newSummary = await callSummaryModel(summaryPromptText, summaryConfig!, summaryType, debugCtx, loop.id, iteration, childScope, isDebug).finally(hideSummarizer);
 
       if (newSummary !== null) {
-        parentVariables[`${childScope}:output`] = newSummary;
-        currentSummary = newSummary;
+        currentSummary = addSummaryHeader(newSummary, iteration);
+        parentVariables[`${childScope}:output`] = currentSummary;
 
         if (isDebug) {
           debugLog(`  model response (${newSummary.length} chars): ${newSummary}`);
@@ -217,9 +297,6 @@ export async function executeLoop(
 
     // Step 5: if outputEscapeCondition was hit, return now (after summary)
     if (outputEscapeHit) {
-      if (debugCtx?.hasUI) {
-        (debugCtx as any).ui.notify(`Loop "${loop.id}" stopped because output escape condition ${JSON.stringify(outputEscapeCondition)} was met`, "info");
-      }
       if (isDebug) {
         debugLog(`Loop "${loop.id}" stopped: output escape condition matched at iteration ${iteration}`);
       }
@@ -254,13 +331,16 @@ export async function executeLoop(
 
 async function callSummaryModel(
   prompt: string,
-  model: any,
+  config: SummaryConfig,
+  type: string,
+  debugCtx: any,
   loopId: string,
   iteration: number,
   childScope: string,
   isDebug: boolean
 ): Promise<string | null> {
   const maxRetries = 2;
+  const executor = getExecutor(type);
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
@@ -270,37 +350,31 @@ async function callSummaryModel(
       await new Promise<void>((r) => setTimeout(r, 1000));
     }
 
+    let session: SummarySession | undefined;
+    const usage = (debugCtx?.usage ?? new UsageTracker()).startStep(isDebug);
     try {
-      const { session } = await createAgentSession({
-        sessionManager: SessionManager.inMemory(),
-        model,
-        cwd: process.cwd(),
-        tools: [],
-      });
+      if (!executor?.summarize) throw new Error(`summary type "${type}" has no executor that supports summaries`);
+      session = await executor.summarize(prompt, config, { debugCtx, isDebug, loopId, iteration, helpers: buildPluginHelpers(), usage });
+      let result = session.output.trim();
 
-      let accumulatedText = "";
-      session.subscribe((event: any) => {
-        if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
-          accumulatedText += event.assistantMessageEvent.delta;
-        }
-      });
+      if (result && config.validator) {
+        result = await validateSummary(session, result, config.validator, loopId, iteration, isDebug);
+      }
 
-      await session.prompt(`tool: No tools allowed\n\n${prompt.trim()}`);
-      session.dispose();
-
-      const result = accumulatedText.trim();
       if (result) {
         if (attempt > 0 && isDebug) {
           debugLog(`Summary model succeeded on retry ${attempt}/${maxRetries} for loop "${loopId}" iteration ${iteration}`);
         }
         return result;
       }
-      // Empty result — fall through to retry
     } catch (err) {
       if (attempt === maxRetries && isDebug) {
         const msg = err instanceof Error ? err.message : String(err);
         debugLog(`Summary model call failed for loop "${loopId}" at iteration ${iteration}: ${msg}`);
       }
+    } finally {
+      session?.dispose();
+      usage.finish();
     }
   }
 
@@ -308,6 +382,33 @@ async function callSummaryModel(
     debugLog(`Summary model call for loop "${loopId}" iteration ${iteration} returned empty after ${maxRetries + 1} attempts — ${childScope}:output unchanged`);
   }
   return null;
+}
+
+async function validateSummary(
+  session: SummarySession,
+  summary: string,
+  validatorPath: string,
+  loopId: string,
+  iteration: number,
+  isDebug: boolean
+): Promise<string> {
+  let output = summary;
+  for (let attempt = 1; attempt <= MAX_SUMMARY_VALIDATOR_RETRIES; attempt++) {
+    const { exitCode, stdout } = await runValidatorScript(validatorPath, output);
+    if (isDebug) {
+      debugLog(`  [summary validator] ${validatorPath} attempt ${attempt}/${MAX_SUMMARY_VALIDATOR_RETRIES} exit=${exitCode}: ${stdout || "(no output)"}`);
+    }
+    if (exitCode === 0) return output;
+    if (attempt === MAX_SUMMARY_VALIDATOR_RETRIES) break;
+    output = (await session.reply(stdout)).trim();
+    if (isDebug) {
+      debugLog(`  [summary validator] model response (${output.length} chars):\n${output}`);
+    }
+  }
+  if (isDebug) {
+    debugLog(`[WARN] summary validator exhausted for loop "${loopId}" iteration ${iteration} — summary discarded`);
+  }
+  return "";
 }
 
 function checkOutputEscapeConditionMet(
@@ -350,7 +451,7 @@ function resolveLoopInput(inputTemplate: string, variables: VariableValue): stri
       if (id === "new" && type === "line") {
         result = result.replace(match, "\n");
       } else if (key in allVars) {
-        result = result.replace(match, allVars[key]);
+        result = result.replace(match, () => allVars[key]);
       } else if (type === "output") {
         result = result.replace(match, "");
       } else {

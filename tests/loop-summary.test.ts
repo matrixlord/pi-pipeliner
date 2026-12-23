@@ -15,11 +15,12 @@ console.log("buildSummaryPrompt tests");
 const prompt1 = buildSummaryPrompt(
   [{ id: "developer", output: "Fixed the null check in auth.ts", inputSkipped: false }],
   "",
+  1,
   300
 );
 assert(prompt1.includes("You are a summarization assistant"), "built-in preamble included when no custom path");
 assert(!prompt1.includes("## Running Summary (previous iterations)"), "no previous summary block when prevSummary is empty");
-assert(prompt1.includes("## This Iteration — Step Outputs"), "iteration section present");
+assert(prompt1.includes("## Iteration 1 — Step Outputs"), "iteration section present");
 assert(prompt1.includes("### developer"), "child id as heading");
 assert(prompt1.includes("Fixed the null check in auth.ts"), "child output included");
 assert(prompt1.includes("at most 300 words"), "word limit instruction included");
@@ -29,6 +30,7 @@ assert(prompt1.includes("Output only the merged summary"), "instructions include
 const prompt2 = buildSummaryPrompt(
   [{ id: "developer", output: "Added input validation", inputSkipped: false }],
   "Previous work: fixed null check.",
+  1,
   300
 );
 assert(prompt2.includes("## Running Summary (previous iterations)"), "previous summary block header present");
@@ -38,6 +40,7 @@ assert(prompt2.includes("Previous work: fixed null check."), "previous summary c
 const prompt3 = buildSummaryPrompt(
   [{ id: "reviewer", output: "Code looks good", inputSkipped: false }],
   "",
+  1,
   100
 );
 assert(!prompt3.includes("## Running Summary"), "previous summary block omitted when empty");
@@ -50,6 +53,7 @@ const prompt4 = buildSummaryPrompt(
     { id: "reviewer", output: "", inputSkipped: true },
   ],
   "",
+  1,
   300
 );
 assert(prompt4.includes("(skipped — inputEscapeCondition matched)"), "inputSkipped child shows skipped marker");
@@ -60,6 +64,7 @@ assert(prompt4.includes("Did some work"), "non-skipped child output still presen
 const prompt5 = buildSummaryPrompt(
   [{ id: "bash_step", output: "", inputSkipped: false }],
   "",
+  1,
   300
 );
 assert(prompt5.includes("### bash_step"), "empty-output child heading present");
@@ -71,12 +76,13 @@ try {
   const prompt6 = buildSummaryPrompt(
     [{ id: "dev", output: "Fixed XSS", inputSkipped: false }],
     "",
+    1,
     300,
     tmpPath
   );
   assert(!prompt6.includes("You are a summarization assistant"), "built-in preamble absent when custom path used");
   assert(prompt6.includes("Custom preamble content"), "custom preamble content included");
-  assert(prompt6.includes("## This Iteration — Step Outputs"), "structured block still appended after custom preamble");
+  assert(prompt6.includes("## Iteration 1 — Step Outputs"), "structured block still appended after custom preamble");
   assert(prompt6.includes("Fixed XSS"), "child output still included with custom preamble");
   fs.unlinkSync(tmpPath);
 } catch (e) {
@@ -91,6 +97,7 @@ try {
   const prompt7 = buildSummaryPrompt(
     [{ id: "dev", output: "Optimised query", inputSkipped: false }],
     "Prior: reduced DB calls.",
+    1,
     200,
     tmpPath2
   );
@@ -110,6 +117,7 @@ try {
   const prompt9 = buildSummaryPrompt(
     [{ id: "dev", output: "Refactored auth", inputSkipped: false }],
     "",
+    1,
     300,
     tmpPath3
   );
@@ -131,11 +139,12 @@ try {
   const prompt10 = buildSummaryPrompt(
     [{ id: "step", output: "Done", inputSkipped: false }],
     "",
+    1,
     300,
     tmpPath4
   );
   assert(!prompt10.includes("name: Empty Body"), "frontmatter not leaked when body is empty");
-  assert(prompt10.includes("## This Iteration — Step Outputs"), "structured block still present when preamble body is empty");
+  assert(prompt10.includes("## Iteration 1 — Step Outputs"), "structured block still present when preamble body is empty");
   fs.unlinkSync(tmpPath4);
 } catch (e) {
   console.error("  ERROR in empty-body frontmatter test:", e);
@@ -150,6 +159,7 @@ const prompt8 = buildSummaryPrompt(
     { id: "reviewer", output: "", inputSkipped: true },
   ],
   "",
+  1,
   300
 );
 const plannerPos = prompt8.indexOf("### planner");

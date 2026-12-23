@@ -1,5 +1,7 @@
 import * as fs from "fs";
 
+export const DEFAULT_SUMMARY_TYPE = "prompt";
+
 export interface RanChild {
   id: string;
   output: string;
@@ -17,6 +19,7 @@ function stripFrontmatterText(content: string): string {
 export function buildSummaryPrompt(
   ranChildren: RanChild[],
   prevSummary: string,
+  iteration: number,
   wordLimit: number,
   customPreamblePath?: string
 ): string {
@@ -33,7 +36,7 @@ export function buildSummaryPrompt(
     parts.push(`## Running Summary (previous iterations)\n${prevSummary}`);
   }
 
-  const stepOutputLines: string[] = [`## This Iteration — Step Outputs`];
+  const stepOutputLines: string[] = [`## Iteration ${iteration} — Step Outputs`];
   for (const child of ranChildren) {
     stepOutputLines.push(`### ${child.id}`);
     if (child.inputSkipped) {
@@ -55,4 +58,14 @@ Instructions:
 - Output only the merged summary. No preamble, no commentary.`);
 
   return parts.join("\n\n");
+}
+
+const SUMMARY_HEADER_PATTERN = /^Summary of iterations 1–\d+\. Current iteration: \d+\.\n\n/;
+
+export function addSummaryHeader(summary: string, iteration: number): string {
+  return `Summary of iterations 1–${iteration}. Current iteration: ${iteration + 1}.\n\n${summary}`;
+}
+
+export function stripSummaryHeader(summary: string): string {
+  return summary.replace(SUMMARY_HEADER_PATTERN, "");
 }

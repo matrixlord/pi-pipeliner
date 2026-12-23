@@ -6,23 +6,50 @@
 // every executor-level test in this suite relies on): prompt() schedules
 // agent_start then agent_end on the next few microtasks, and subscribe() stores
 // the callback so those events actually reach the caller.
-export const createAgentSession = async () => {
-  let listener = () => {};
+//
+// Tests that need text can set globalThis.__piMock = { replies: [...] }: each
+// prompt() then streams the next reply as a text_delta, and the mock records the
+// session options, the resource loader options, the prompts sent and the dispose
+// count on the same object. mock.events = [[...], ...] lists extra session events
+// each prompt() emits before agent_end. An Error in replies makes that prompt() throw it.
+export const createAgentSession = async (options) => {
+  const mock = globalThis.__piMock;
+  if (mock) {
+    mock.options = options;
+    mock.prompts = [];
+    mock.disposed = 0;
+  }
+  const listeners = [];
+  const listener = (event) => { for (const cb of listeners) cb(event); };
   return {
     session: {
-      prompt: async () => {
+      sessionId: "mock-session",
+      model: options.model,
+      prompt: async (message) => {
         listener({ type: "agent_start" });
         await Promise.resolve();
+        if (mock) {
+          mock.prompts.push(message);
+          const reply = mock.replies.shift();
+          if (reply instanceof Error) throw reply;
+          if (reply) listener({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: reply } });
+        }
+        for (const event of mock?.events?.shift() ?? []) listener(event);
         listener({ type: "agent_end" });
       },
-      subscribe: (cb) => { listener = cb; },
-      dispose: () => {},
+      subscribe: (cb) => { listeners.push(cb); },
+      dispose: () => { if (mock) mock.disposed++; },
       setAutoRetryEnabled: () => {},
     },
   };
 };
 export const SessionManager = { inMemory: () => ({}) };
 export const DefaultResourceLoader = class {
+  constructor(options) {
+    if (globalThis.__piMock) globalThis.__piMock.loaderOptions = options;
+  }
   async reload() {}
+  getSkills() { return { skills: [], diagnostics: [] }; }
 };
+export const formatSkillsForPrompt = () => "";
 export const getAgentDir = () => "/tmp";

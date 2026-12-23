@@ -1,0 +1,44 @@
+import { assemblePrompt, findPromptFile, injectToolsContext, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
+import { extractVariables } from "../pipeline/helpers.js";
+import { debugLog, debugLogSection, withDebugLogFile } from "../debug-logger.js";
+import { executePipeline } from "./executor.js";
+import { DefaultResourceLoader, formatSkillsForPrompt, getAgentDir } from "@earendil-works/pi-coding-agent";
+
+function checkInputEscape(step: any, variables: Record<string, string>): any | null {
+  if (!step.input || !step.inputEscapeCondition) return null;
+  const resolved = resolveVariablesInString(step.input, variables);
+  if (!resolved.includes(step.inputEscapeCondition)) return null;
+  return {
+    stepId: step.id,
+    output: "",
+    escaped: true,
+    inputResolutions: [{ original: step.input, resolved }],
+    timestamp: Date.now(),
+  };
+}
+
+async function skillsPrompt(cwd: string): Promise<string> {
+  const loader = new DefaultResourceLoader({ cwd, agentDir: getAgentDir() });
+  await loader.reload();
+  return formatSkillsForPrompt(loader.getSkills().skills).trim();
+}
+
+const helpers = {
+  resolveVariables: resolveVariablesInString,
+  resolveVariablesDetailed,
+  extractVariables,
+  assemblePrompt,
+  findPromptFile,
+  injectToolsContext,
+  runValidatorScript,
+  checkInputEscape,
+  skillsPrompt,
+  debugLog,
+  debugLogSection,
+  executePipeline,
+  withDebugLogFile,
+};
+
+export function buildPluginHelpers(): Record<string, any> {
+  return helpers;
+}

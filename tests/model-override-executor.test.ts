@@ -3,9 +3,9 @@
 // instead of inlining expressions, so it catches real wiring bugs.
 //
 // Run with:
-//   node --import .pi/extensions/pipeliner/tests/mocks/hooks.mjs \
+//   node --import ~/.pi/agent/extensions/pipeliner/tests/mocks/hooks.mjs \
 //        --experimental-strip-types \
-//        .pi/extensions/pipeliner/tests/model-override-executor.test.ts
+//        ~/.pi/agent/extensions/pipeliner/tests/model-override-executor.test.ts
 
 import { executeStep } from "../executor/executor.js";
 import { initDebugLogger, resetDebugLogger, getLogPath } from "../debug-logger.js";

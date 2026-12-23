@@ -14,8 +14,8 @@ export function findPipelineFile(pipelineName: string, baseDir: string): {
   // 1. {project-root}/.pi/pipelines/
   const projectPipelinePath = `${baseDir}/.pi/pipelines/${pipelineFilename}`;
 
-  // 2. ~/.pi/agent/pipelines/
-  const homePipelinePath = `${process.env.HOME || ""}/.pi/agent/pipelines/${pipelineFilename}`;
+  // 2. ~/.pi/pipelines/
+  const homePipelinePath = `${process.env.HOME || ""}/.pi/pipelines/${pipelineFilename}`;
 
   // 3. {extension-folder}/pipelines/ (fallback)
   const extensionPipelinePath = `${EXTENSION_BASE_PATH}/pipelines/${pipelineFilename}`;
@@ -45,5 +45,12 @@ export function findPipelineFile(pipelineName: string, baseDir: string): {
     };
   }
   
-  throw new Error(`Pipeline file not found: ${pipelineName}.json (checked {cwd}/.pi/pipelines/, ~/.pi/agent/pipelines/, {extension}/pipelines/)`);
+  throw new Error(`Pipeline file not found: ${pipelineName}.json (checked {cwd}/.pi/pipelines/, ~/.pi/pipelines/, {extension}/pipelines/)`);
+}
+
+export function formatDuration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return [hours && `${hours}h`, minutes && `${minutes}m`, `${total % 60}s`].filter(Boolean).join(" ");
 }

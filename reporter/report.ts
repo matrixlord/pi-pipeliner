@@ -5,6 +5,8 @@ import type {
   LoopExecutionResult,
   PipelineExecutionResult
 } from "../pipeline/types.js";
+import { getExecutor } from "../executor/registry.js";
+import { formatDuration } from "../utils.js";
 
 export function generateReport(result: PipelineExecutionResult, pipelineInfo?: { path: string; fullPath: string; searchLocations: string[] }): string {
   const lines: string[] = [];
@@ -28,10 +30,17 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
   }
   lines.push(`Started: ${new Date(result.startTime).toISOString()}`);
   lines.push(`Ended: ${new Date(result.endTime).toISOString()}`);
-  lines.push(`Duration: ${result.totalDurationMs}ms`);
+  lines.push(`Duration: ${formatDuration(result.totalDurationMs)}`);
   lines.push("");
 
   for (const step of result.steps) {
+    const customReport = (step as any).stepType ? getExecutor((step as any).stepType)?.report : undefined;
+    if (customReport) {
+      lines.push(...customReport(step));
+      lines.push("");
+      continue;
+    }
+
     let stepType: string;
     if ("promptUsed" in step && "variableResolutions" in step) {
       stepType = "prompt";
@@ -40,6 +49,8 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
       stepType = s.file ? "python" : "bash";
     } else if ("iterations" in step && "stoppedBecause" in step) {
       stepType = "loop";
+    } else if ((step as any).stepType) {
+      stepType = "custom";
     } else {
       stepType = "unknown";
     }
@@ -181,6 +192,18 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
 
       case "loop": {
         renderLoopResult(step as LoopExecutionResult, lines, "Loop Step");
+        break;
+      }
+
+      case "custom": {
+        const custom = step as any;
+        const title = custom.escaped !== undefined ? " (SKIPPED)" : custom.failed ? " (FAILED)" : "";
+        lines.push(`${custom.stepType} Step${title}: ${custom.stepId}`);
+        if (custom.failed) {
+          lines.push(`  Status: FAILED — ${custom.failReason || "unknown"}`);
+        }
+        lines.push(`  Timestamp: ${new Date(custom.timestamp).toISOString()}`);
+        lines.push(`  Output length: ${(custom.output || "").length} characters`);
         break;
       }
 

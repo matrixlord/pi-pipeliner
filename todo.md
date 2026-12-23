@@ -52,9 +52,9 @@ This was added to prevent `agent.continue()` from cascading requests to LM Studi
 ### Exact event sequence
 
 ```
-[20:38:12.480Z]  [session] assistant message_end: stopReason=error input=0 output=0
-                           error="Context length exceeded"
-[20:38:12.480Z]  [session] agent_end: accumulatedText.length=0
+[session] assistant message_end: stopReason=error input=0 output=0
+          error="Context length exceeded"
+[session] agent_end: accumulatedText.length=0
 ```
 
 At this point `session.prompt()` resolves and pipeliner code runs synchronously:
@@ -67,8 +67,8 @@ setTimeout(0)                     → macrotask scheduled
 While waiting for that macrotask, microtasks fire — the SDK's `_processAgentEvent(agent_end)` runs:
 
 ```
-[20:38:12.481Z]  [session] compaction_start: reason=overflow
-                           compact() LLM HTTP call begins (in microtask)
+[session] compaction_start: reason=overflow
+          compact() LLM HTTP call begins (in microtask)
 ```
 
 Then the macrotask fires:
@@ -78,28 +78,28 @@ session.abortCompaction()         → AbortController.abort() cancels the HTTP c
 session.dispose()
 ```
 
-Result: `output = ""` → outer retry loop creates a **brand-new** `inMemory()` session with zero history. The next session log entry confirms it:
+Result: `output = ""` → outer retry loop creates a **brand-new** `inMemory()` session with zero history. The next session log entry shows it:
 
 ```
-[20:39:35.503Z]  [session] assistant message_end: input=9753 output=213 total=9966
+[session] assistant message_end: input=<initial system-prompt size>
 ```
 
-`9 753` is the initial system-prompt size — identical to the very first turn of the original session (line 61 of the log). The agent is starting completely fresh and re-reads all the same files.
+`input` is identical to the very first turn of the original session. The agent is starting completely fresh and re-reads all the same files.
 
 ---
 
 ### Why this matters
 
-- The backend developer had been running for **33 minutes**, writing ~15 files and fixing multiple test failures.
-- After the reset, it re-reads the same files for 15+ minutes before producing meaningful work again.
-- If the task is long enough, every subsequent attempt will also overflow, creating an infinite loop of 33-minute attempts that never complete.
+- A long-running step loses all its progress.
+- After the reset, it re-reads the same files before producing meaningful work again.
+- If the task is long enough, every subsequent attempt will also overflow, creating an infinite loop of long attempts that never complete.
 - The compaction mechanism would have preserved a summary of completed work plus the most recent ~20 000 tokens of actual code, allowing the session to continue cleanly.
 
 ---
 
 ### The fix
 
-**File to change:** `.pi/extensions/pipeliner/executor/prompt.ts`
+**File to change:** `executor/prompt.ts`
 
 **Change:** Replace the `setTimeout(0) + abortCompaction + dispose` block with an **idle-wait pattern** that waits for the session to become truly idle — including after any number of compaction + continuation cycles.
 
@@ -440,7 +440,7 @@ When `compaction_end` fires with `willRetry=false` (compaction failed or `_overf
 | Scenario | Before fix | After fix |
 |---|---|---|
 | Normal run — model fits in context | Works: prompt → output → 300 ms idle → done | Same; 300 ms overhead is negligible |
-| Single overflow | Broken: compact aborted → fresh 9 753-token session | Fixed: compact → `agent.continue()` → more work → idle |
+| Single overflow | Broken: compact aborted → fresh session | Fixed: compact → `agent.continue()` → more work → idle |
 | Multiple overflows (very long task) | Broken: every attempt restarts fresh | Fixed: each overflow compacts and continues in same session |
 | Model returns nothing (not overflow, e.g. model down) | Works: outer retry fires | Works: 300 ms idle → empty output → outer retry |
 | Compaction LLM call itself fails | N/A (was aborted) | `compaction_end` (no willRetry) → 300 ms idle → empty output → outer retry |
@@ -482,7 +482,7 @@ This is why a simple "yield one tick" approach does not work — you need to wai
 
 #### Manual smoke test
 
-1. Set the Qwen model's context window to a very small value in `~/.pi/agent/settings.json` (e.g. `"contextWindow": 8192`) or use a prompt that is known to produce a long session.
+1. Set the model's context window to a very small value in `~/.pi/agent/settings.json` (e.g. `"contextWindow": 8192`) or use a prompt that is known to produce a long session.
 2. Run a pipeline with a prompt step that will exceed that limit.
 3. **Before fix:** confirm the log shows `compaction_start` followed immediately by a new attempt with `input` equal to the initial system-prompt token count.
 4. **After fix:** confirm the log shows `compaction_start` → `compaction_end: willRetry=true` → second `agent_start` → eventual `agent_end` with non-zero `accumulatedText`, and no outer retry restart.

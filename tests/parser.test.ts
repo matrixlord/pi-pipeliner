@@ -366,128 +366,70 @@ const pythonChildWhitespaceInputEsc = JSON.stringify([{
 result = parsePipeline(pythonChildWhitespaceInputEsc);
 assert(result.success === false && result.error !== undefined, "parsePipeline rejects whitespace inputEscapeCondition on Python child inside loop");
 
-// F-01: summarize, summaryWordLimit, summaryPromptPath parse-time validation
-console.log("\nF-01 summarize field parse tests");
+// F-01: summary object parse-time validation
+console.log("\nF-01 summary object parse tests");
 
-const loopSummarizeTrue = JSON.stringify([{
+const loopWithSummary = (summary: any) => JSON.stringify([{
   id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summarize: true,
+  summary,
   children: [{ id: "c1", type: "prompt", path: "test.md" }]
 }]);
-result = parsePipeline(loopSummarizeTrue);
-assert(result.success === true, "summarize: true accepted");
+const summaryError = (summary: any) => {
+  const r = parsePipeline(loopWithSummary(summary));
+  return r.success ? null : r.error!;
+};
 
-const loopSummarizeFalse = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summarize: false,
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopSummarizeFalse);
-assert(result.success === true, "summarize: false accepted");
+assert(summaryError({}) === null, "empty summary object accepted (prompt type, built-in prompt)");
+assert(summaryError({ type: "prompt", path: "my-summary.md", validator: "v.sh", wordLimit: 60 }) === null, "full common fields accepted");
+assert(summaryError({ model: "anthropic/claude-haiku", effort: "low" }) === null, "prompt model and effort accepted");
+for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"]) {
+  assert(summaryError({ effort: level }) === null, `prompt effort "${level}" accepted`);
+}
 
-const loopSummarizeNotBool = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summarize: "yes",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopSummarizeNotBool);
-assert(result.success === false && result.error !== undefined, "summarize: non-boolean rejected");
+const rejected: Array<[any, string, string]> = [
+  [true, "summary must be an object", "non-object summary"],
+  [[], "summary must be an object", "array summary"],
+  [null, "summary must be an object", "null summary"],
+  [{ type: " " }, "summary.type must be a non-empty string", "blank type"],
+  [{ type: "python" }, 'summary.type "python" has no executor that supports summaries', "type without summarize hook"],
+  [{ type: "nope" }, 'summary.type "nope" has no executor that supports summaries', "unknown type"],
+  [{ path: "" }, "summary.path must be a non-empty string ending with .md", "empty path"],
+  [{ path: "my-summary.txt" }, "summary.path must be a non-empty string ending with .md", "non-.md path"],
+  [{ validator: " " }, "summary.validator must be a non-empty string", "blank validator"],
+  [{ wordLimit: 0 }, "summary.wordLimit must be a positive integer", "wordLimit 0"],
+  [{ wordLimit: -1 }, "summary.wordLimit must be a positive integer", "wordLimit -1"],
+  [{ wordLimit: 1.5 }, "summary.wordLimit must be a positive integer", "float wordLimit"],
+  [{ wordLimit: "300" }, "summary.wordLimit must be a positive integer", "string wordLimit"],
+  [{ model: "haiku" }, 'summary.model must be in "provider/model-id" form', "prompt model without provider"],
+  [{ model: "anthropic/" }, 'summary.model must be in "provider/model-id" form', "prompt model without id"],
+  [{ model: 5 }, 'summary.model must be in "provider/model-id" form', "non-string prompt model"],
+  [{ effort: "huge" }, "summary.effort must be one of off, minimal, low, medium, high, xhigh, max", "unknown prompt effort"],
+];
+for (const [summary, expected, name] of rejected) {
+  const err = summaryError(summary);
+  assert(err !== null && err.includes(expected), `${name} rejected`);
+}
+assert(summaryError({ effort: "huge" })!.startsWith('Loop step "loop1": summary.effort'), "executor-specific error names the loop");
 
-const loopWordLimitValid = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: 60,
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopWordLimitValid);
-assert(result.success === true, "summaryWordLimit: 60 accepted");
+for (const legacy of ["summarize", "summaryWordLimit", "summaryPromptPath", "summaryValidator"]) {
+  const r = parsePipeline(JSON.stringify([{
+    id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
+    [legacy]: legacy === "summarize" ? true : legacy === "summaryWordLimit" ? 300 : "x.md",
+    children: [{ id: "c1", type: "prompt", path: "test.md" }]
+  }]));
+  assert(!r.success && r.error!.includes(`${legacy} is no longer supported; use the summary object`), `legacy field ${legacy} rejected with migration hint`);
+}
 
-const loopWordLimitZero = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: 0,
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopWordLimitZero);
-assert(result.success === false && result.error !== undefined, "summaryWordLimit: 0 rejected");
-
-const loopWordLimitNegative = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: -1,
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopWordLimitNegative);
-assert(result.success === false && result.error !== undefined, "summaryWordLimit: -1 rejected");
-
-const loopWordLimitFloat = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: 1.5,
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopWordLimitFloat);
-assert(result.success === false && result.error !== undefined, "summaryWordLimit: 1.5 (float) rejected");
-
-const loopWordLimitString = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: "300",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopWordLimitString);
-assert(result.success === false && result.error !== undefined, "summaryWordLimit: string rejected");
-
-const loopSummaryPathValid = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryPromptPath: "my-summary.md",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopSummaryPathValid);
-assert(result.success === true, "summaryPromptPath: foo.md accepted by parser (file existence checked by validatePipeline)");
-
-const loopSummaryPathEmpty = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryPromptPath: "",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopSummaryPathEmpty);
-assert(result.success === false && result.error !== undefined, "summaryPromptPath: empty string rejected");
-
-const loopSummaryPathNoMd = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryPromptPath: "my-summary.txt",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopSummaryPathNoMd);
-assert(result.success === false && result.error !== undefined, "summaryPromptPath: non-.md extension rejected");
-
-// all three fields present but summarize absent/false → accepted (no validation error)
-const loopAllFieldsNoFlag = JSON.stringify([{
-  id: "loop1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
-  summaryWordLimit: 200, summaryPromptPath: "foo.md",
-  children: [{ id: "c1", type: "prompt", path: "test.md" }]
-}]);
-result = parsePipeline(loopAllFieldsNoFlag);
-assert(result.success === true, "summaryWordLimit+summaryPromptPath without summarize flag accepted");
-
-// Nested loop: summarize fields validated
-const nestedLoopWordLimitZero = JSON.stringify([{
+const nestedLoopBadSummary = JSON.stringify([{
   id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
   children: [{
     id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" },
-    summaryWordLimit: 0,
+    summary: { wordLimit: 0 },
     children: [{ id: "c1", type: "prompt", path: "test.md" }]
   }]
 }]);
-result = parsePipeline(nestedLoopWordLimitZero);
-assert(result.success === false && result.error !== undefined, "parsePipeline rejects summaryWordLimit: 0 on nested loop");
-
-const nestedLoopSummaryPathNoMd = JSON.stringify([{
-  id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
-  children: [{
-    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" },
-    summaryPromptPath: "bad.txt",
-    children: [{ id: "c1", type: "prompt", path: "test.md" }]
-  }]
-}]);
-result = parsePipeline(nestedLoopSummaryPathNoMd);
-assert(result.success === false && result.error !== undefined, "parsePipeline rejects non-.md summaryPromptPath on nested loop");
+result = parsePipeline(nestedLoopBadSummary);
+assert(result.success === false && result.error!.includes("summary.wordLimit"), "parsePipeline rejects bad summary on nested loop");
 
 // S-15: outputEscapeCondition object form validation
 console.log("\nS-15 outputEscapeCondition object form tests");
@@ -602,6 +544,100 @@ const oecNestedEmptyObject = JSON.stringify([{
 }]);
 result = parsePipeline(oecNestedEmptyObject);
 assert(result.success === false && result.error!.includes("at least one entry"), "OEC: nested loop empty object rejected");
+
+console.log("\nLoop isolated field tests");
+
+const loopWithIsolated = (isolated: any) => JSON.stringify([{
+  id: "l1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" }, isolated,
+  children: [{ id: "c1", type: "prompt", path: "a.md" }]
+}]);
+assert(parsePipeline(loopWithIsolated(true)).success === true, "isolated: true accepted");
+assert(parsePipeline(loopWithIsolated(false)).success === true, "isolated: false accepted");
+for (const bad of ["true", 1, null, {}]) {
+  result = parsePipeline(loopWithIsolated(bad));
+  assert(result.success === false && result.error!.includes('Loop step "l1" isolated must be a boolean'), `isolated ${JSON.stringify(bad)} rejected`);
+}
+result = parsePipeline(JSON.stringify([{
+  id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
+  children: [{
+    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, isolated: "yes",
+    children: [{ id: "c1", type: "prompt", path: "a.md" }]
+  }]
+}]));
+assert(result.success === false && result.error!.includes("isolated must be a boolean"), "nested loop non-boolean isolated rejected");
+
+console.log("\nLoop greedy field tests");
+
+const loopWithGreedy = (greedy: any) => JSON.stringify([{
+  id: "l1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" }, greedy,
+  children: [{ id: "c1", type: "prompt", path: "a.md" }]
+}]);
+assert(parsePipeline(loopWithGreedy(true)).success === true, "greedy: true accepted");
+assert(parsePipeline(loopWithGreedy(false)).success === true, "greedy: false accepted");
+for (const bad of ["true", 1, null, {}]) {
+  result = parsePipeline(loopWithGreedy(bad));
+  assert(result.success === false && result.error!.includes('Loop step "l1" greedy must be a boolean'), `greedy ${JSON.stringify(bad)} rejected`);
+}
+
+console.log("\nLoop child async field tests");
+
+const loopWithAsyncChild = (async: any) => JSON.stringify([{
+  id: "l1", type: "loop", max: 3, outputEscapeCondition: { "c1": "[DONE]" },
+  children: [{ id: "c1", type: "prompt", path: "a.md" }, { id: "c2", type: "prompt", path: "b.md", async }]
+}]);
+assert(parsePipeline(loopWithAsyncChild(true)).success === true, "async: true accepted on a loop child");
+assert(parsePipeline(loopWithAsyncChild(false)).success === true, "async: false accepted on a loop child");
+for (const bad of ["true", 1, null, {}]) {
+  result = parsePipeline(loopWithAsyncChild(bad));
+  assert(result.success === false && result.error!.includes('Step "c2" in loop "l1": async must be a boolean'), `async ${JSON.stringify(bad)} rejected`);
+}
+for (const step of [
+  { id: "p1", type: "prompt", path: "a.md", async: true },
+  { id: "b1", type: "bash", command: "echo", async: false },
+  { id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" }, async: true, children: [{ id: "c1", type: "prompt", path: "a.md" }] },
+]) {
+  assert(parsePipeline(JSON.stringify([step])).success === true, `top-level ${step.type} step with boolean async accepted`);
+}
+for (const bad of ["true", 1, null, {}]) {
+  result = parsePipeline(JSON.stringify([{ id: "p1", type: "prompt", path: "a.md", async: bad }]));
+  assert(result.success === false && result.error!.includes('prompt step "p1": async must be a boolean'), `top-level async ${JSON.stringify(bad)} rejected`);
+}
+
+console.log("\nWait step tests");
+
+assert(parsePipeline(JSON.stringify([{ id: "w", type: "wait" }])).success === true, "top-level wait step accepted");
+assert(parsePipeline(JSON.stringify([{
+  id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" },
+  children: [{ id: "c1", type: "prompt", path: "a.md", async: true }, { id: "w", type: "wait" }]
+}])).success === true, "wait step accepted in a loop");
+for (const [extra, field] of [[{ async: true }, "async"], [{ async: false }, "async"], [{ input: "{x:output}" }, "input"], [{ path: "a.md" }, "path"]] as Array<[any, string]>) {
+  result = parsePipeline(JSON.stringify([{ id: "w", type: "wait", ...extra }]));
+  assert(result.success === false && result.error!.includes(`Wait step "w": only id and type are allowed, found ${field}`), `top-level wait step with ${field} rejected`);
+}
+result = parsePipeline(JSON.stringify([{
+  id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" },
+  children: [{ id: "c1", type: "prompt", path: "a.md" }, { id: "w", type: "wait", async: true }]
+}]));
+assert(result.success === false && result.error!.includes('Wait step "w" in loop "l1": only id and type are allowed, found async'), "async wait step in a loop rejected");
+result = parsePipeline(JSON.stringify([{
+  id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
+  children: [
+    { id: "a", type: "bash", command: "echo", async: true },
+    {
+      id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, async: true,
+      children: [{ id: "c1", type: "prompt", path: "a.md", async: true }]
+    },
+  ]
+}]));
+assert(result.success === true, "async accepted on a nested loop and its children");
+result = parsePipeline(JSON.stringify([{
+  id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
+  children: [{
+    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" },
+    children: [{ id: "c1", type: "prompt", path: "a.md", async: "yes" }]
+  }]
+}]));
+assert(result.success === false && result.error!.includes('Step "c1" in loop "inner": async must be a boolean'), "nested loop child non-boolean async rejected");
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

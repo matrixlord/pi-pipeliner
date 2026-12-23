@@ -189,5 +189,8 @@ assert(reportLongSummary.includes("Running summary"), "long summary still render
 assert(reportLongSummary.includes("..."), "long summary is truncated with ellipsis");
 assert(!reportLongSummary.includes(longSummary), "full long summary text is not in report");
 
+const reportDuration = generateReport({ pipelinePath: "/test/duration.json", steps: [promptResult as any], totalDurationMs: 1981670, startTime: Date.now(), endTime: Date.now() });
+assert(reportDuration.includes("Duration: 33m 2s"), "report shows duration in minutes and seconds");
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
