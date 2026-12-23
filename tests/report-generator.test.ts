@@ -235,5 +235,22 @@ assert(rejected.includes("Prompt Step (FAILED): p1") && rejected.includes("model
 assert(reportOf({ ...promptResult, modelFailed: true }).includes("Prompt Step (FAILED): p1"), "prompt step without a response marked as failed");
 assert(report1.includes("Prompt Step: p1"), "successful prompt step not marked");
 
+const plugin = (overrides: any) => reportOf({ stepId: "x", stepType: "own", output: "text", timestamp: Date.now(), ...overrides });
+for (const [name, result, status] of [
+  ["validatorFailed", { validatorFailed: true }, "output validation failed"],
+  ["validatorFailed with a model error", { validatorFailed: true, modelError: "boom" }, "output validation failed"],
+  ["modelFailed", { modelFailed: true }, "no response from model"],
+  ["modelFailed with a model error", { modelFailed: true, modelError: "boom" }, "boom"],
+  ["modelFailed with a reason", { modelFailed: true, modelError: "boom", failReason: "why" }, "why"],
+  ["failed", { failed: true }, "unknown"],
+  ["failed with a model error", { failed: true, modelError: "boom" }, "boom"],
+  ["failed with a reason", { failed: true, failReason: "why" }, "why"],
+] as Array<[string, any, string]>) {
+  const report = plugin(result);
+  assert(report.includes(`own Step (FAILED): x\n  Status: FAILED: ${status}\n`), `${name}: plugin step without report() marked as failed`);
+}
+assert(plugin({}).includes("own Step: x\n  Timestamp: "), "successful plugin step not marked");
+assert(plugin({ escaped: true }).includes("own Step (SKIPPED): x\n  Timestamp: "), "skipped plugin step marked only as skipped");
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

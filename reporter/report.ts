@@ -123,10 +123,11 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
 
       case "custom": {
         const custom = step as any;
-        const title = custom.escaped !== undefined ? " (SKIPPED)" : custom.failed ? " (FAILED)" : "";
+        const title = custom.escaped !== undefined ? " (SKIPPED)" : hasFailed(custom) ? " (FAILED)" : "";
         lines.push(`${custom.stepType} Step${title}: ${custom.stepId}`);
-        if (custom.failed) {
-          lines.push(`  Status: FAILED: ${custom.failReason || "unknown"}`);
+        if (hasFailed(custom)) {
+          const reason = custom.validatorFailed ? "output validation failed" : custom.modelError || (custom.failed ? "unknown" : "no response from model");
+          lines.push(`  Status: FAILED: ${custom.failReason || reason}`);
         }
         lines.push(`  Timestamp: ${new Date(custom.timestamp).toISOString()}`);
         lines.push(`  Output length: ${(custom.output || "").length} characters`);
