@@ -30,7 +30,7 @@ export function assemblePrompt(
 ): AssembledPrompt {
   // Resolve standalone input field and check escape condition BEFORE anything else
   if (step.input && step.inputEscapeCondition) {
-    let resolvedInput = resolveVariablesInString(step.input, variables);
+    const resolvedInput = resolveInput(step.input, variables);
     
     if (isDebug) {
       debugLog(`Prompt "${step.id}" input field: ${JSON.stringify(resolvedInput)} (${resolvedInput.length} chars)`);
@@ -42,7 +42,6 @@ export function assemblePrompt(
         debugLog(`Prompt "${step.id}" SKIPPED — input field escape condition "${cond}" matched in resolved input`);
       }
 
-      const resolvedInput = resolveVariablesInString(step.input!, variables);
       return {
         escaped: true,
         output: "",
@@ -80,13 +79,7 @@ export function assemblePrompt(
     }
   }
 
-  const projectAGENTSPath = `${process.cwd()}/AGENTS.md`;
-  let agentsMdContent = "";
-  try {
-    if (fs.existsSync(projectAGENTSPath)) {
-      agentsMdContent = fs.readFileSync(projectAGENTSPath, "utf8");
-    }
-  } catch (err) {}
+  const agentsMdContent = readAgentsMd();
 
   // Collect per-variable resolution details for debug output
   const allResolvedVars: Array<{ id: string; type: string; resolvedTo: string }> = [];
@@ -499,6 +492,18 @@ export async function executePrompt(
   }
 
   return { output, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+}
+
+export function readAgentsMd(): string {
+  try {
+    return fs.readFileSync(`${process.cwd()}/AGENTS.md`, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+export function resolveInput(input: string, variables: VariableValue): string {
+  return resolveVariablesInString(input, variables, readAgentsMd());
 }
 
 export function resolveVariablesInString(

@@ -1,4 +1,4 @@
-import { assemblePrompt, findPromptFile, injectToolsContext, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
+import { assemblePrompt, findPromptFile, injectToolsContext, resolveInput, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
 import { extractVariables } from "../pipeline/helpers.js";
 import { debugLog, debugLogSection, withDebugLogFile } from "../debug-logger.js";
 import { executePipeline } from "./executor.js";
@@ -6,7 +6,7 @@ import { DefaultResourceLoader, formatSkillsForPrompt, getAgentDir } from "@eare
 
 function checkInputEscape(step: any, variables: Record<string, string>): any | null {
   if (!step.input || !step.inputEscapeCondition) return null;
-  const resolved = resolveVariablesInString(step.input, variables);
+  const resolved = resolveInput(step.input, variables);
   if (!resolved.includes(step.inputEscapeCondition)) return null;
   return {
     stepId: step.id,
@@ -26,6 +26,7 @@ async function skillsPrompt(cwd: string): Promise<string> {
 const helpers = {
   resolveVariables: resolveVariablesInString,
   resolveVariablesDetailed,
+  resolveInput,
   extractVariables,
   assemblePrompt,
   findPromptFile,

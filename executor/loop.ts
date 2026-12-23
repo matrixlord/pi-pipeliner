@@ -2,7 +2,7 @@ import type { LoopStep, PipelineStep, VariableValue, ExecutionStepResult } from 
 import { debugLog } from "../debug-logger.js";
 import { AsyncSteps } from "./async-steps.js";
 import { buildSummaryPrompt, addSummaryHeader, stripSummaryHeader, DEFAULT_SUMMARY_TYPE, type RanChild } from "./loop-summary-utils.js";
-import { runValidatorScript } from "./prompt.js";
+import { readAgentsMd, runValidatorScript } from "./prompt.js";
 import { getExecutor, type SummaryConfig, type SummarySession } from "./registry.js";
 import { buildPluginHelpers } from "./plugin-api.js";
 import { showSummarizer } from "./running-steps.js";
@@ -450,6 +450,8 @@ function resolveLoopInput(inputTemplate: string, variables: VariableValue): stri
 
       if (id === "new" && type === "line") {
         result = result.replace(match, "\n");
+      } else if (id === "agents_md" && type === "prompt") {
+        result = result.replace(match, () => readAgentsMd());
       } else if (key in allVars) {
         result = result.replace(match, () => allVars[key]);
       } else if (type === "output") {
