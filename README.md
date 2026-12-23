@@ -318,7 +318,7 @@ With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pi
 
 ### Report and log
 
-While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them.
+While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them. For a loop with `input`, the report also shows the start of the input of each round.
 
 Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload`) does not stop the pipeline. The report appears in the session you are in when it ends.
 

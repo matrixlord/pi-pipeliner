@@ -209,13 +209,12 @@ assert(countActualChildren(undefined) === 0, "undefined childrenResults gives co
 
 console.log("\nStructural: _inputDisplayOnly marker property name");
 
-// Confirm the property name used in loop.ts matches the filter in executor.ts.
-// report.ts uses __inputDisplayOnly (double underscore) in some places: that is
-// a separate bug (IC-13). This test guards the BUG-01 / IC-12 fix from regressing
+// Confirm the property name used in loop.ts matches the filter in executor.ts
+// and report.ts. This test guards the BUG-01 / IC-12 fix from regressing
 // on the single-underscore invariant.
 const marker = { stepId: "iteration_1:__INPUT__", output: "", _inputDisplayOnly: true };
 assert(marker._inputDisplayOnly === true, "marker uses _inputDisplayOnly (single underscore)");
-assert((marker as any).__inputDisplayOnly === undefined, "double-underscore variant is absent (IC-13 is a separate issue)");
+assert((marker as any).__inputDisplayOnly === undefined, "double-underscore variant is absent");
 assert(!(marker as any).__inputDisplayOnly, "filter !r._inputDisplayOnly correctly passes on double-underscore value");
 
 // ─── Breadcrumb path building ─────────────────────────────────────────────────

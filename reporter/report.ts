@@ -204,7 +204,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         const meta = (child as any)._inputSkippedMeta || (child as any).iterationSkippedByInputEscapeCondition;
         let iterNum: number | undefined;
 
-        if ((child as any).__inputDisplayOnly) {
+        if ((child as any)._inputDisplayOnly) {
           // Input display only: skip for counting, but show in debug
           continue;
         }
@@ -243,7 +243,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
 
   // Show resolved loop input when available (from _inputDisplayOnly markers)
   for (const child of childrenResults) {
-    if ((child as any).__inputDisplayOnly && (child as any).promptUsed) {
+    if ((child as any)._inputDisplayOnly && (child as any).promptUsed) {
       lines.push(`  Loop input preview: ${(child as any).promptUsed}`);
     }
   }
@@ -253,7 +253,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
   let allResultCount = 0;
 
   for (const child of childrenResults) {
-    if ((child as any).__inputDisplayOnly) continue;
+    if ((child as any)._inputDisplayOnly) continue;
     if (isLoopExecutionResult(child)) continue; // already rendered recursively
     allResultCount++;
   }
@@ -267,7 +267,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
       // Find the actual result at index i, skipping input-only markers and nested loops
       let idx = 0;
       for (const child of childrenResults) {
-        if ((child as any).__inputDisplayOnly) continue;
+        if ((child as any)._inputDisplayOnly) continue;
         if (isLoopExecutionResult(child)) continue;
 
         if (idx === i && idx < 20) {
@@ -287,7 +287,8 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
           if ((resultEntry as any).escaped || !!(resultEntry as any)._inputSkippedMeta || (resultEntry as any).iterationSkippedByInputEscapeCondition) {
             // Check for input-escape details
             const skipInfo = (resultEntry as any)._inputSkippedMeta;
-            lines.push(`    - ${iterNum ? `Iteration ${iterNum}` : resultEntry.stepId} (SKIPPED)`);
+            const childId = String(resultEntry.stepId).match(/^iteration_\d+\.(.+)/)?.[1];
+            lines.push(`    - ${childId ? `Iter ${iterNum}: ${childId}` : iterNum ? `Iteration ${iterNum}` : resultEntry.stepId} (SKIPPED)`);
             if (skipInfo?.resolvedInput) {
               const inpPreview = String(skipInfo.resolvedInput).substring(0, 150);
               lines.push(`      Input: "${inpPreview}${String(skipInfo.resolvedInput).length > 150 ? '...' : ''}"`);
@@ -302,7 +303,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
             } else {
               cleanSid = sid.replace(/^iteration_\d+./, "");
             }
-            const statusStr = (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : ((resultEntry as any).output ? "success" : "unknown");
+            const statusStr = (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success";
             lines.push(`    - ${cleanSid} (${statusStr})`);
           } else {
             lines.push(`    - Unknown step in iteration ${iterNum || '?'} (` + ((resultEntry as any).timedOut ? "timeout" : (resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown") + ")");
@@ -315,7 +316,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
     lines.push("  Children results:");
     let idx = 0;
     for (const child of childrenResults) {
-      if ((child as any).__inputDisplayOnly) continue;
+      if ((child as any)._inputDisplayOnly) continue;
       if (isLoopExecutionResult(child)) continue;
 
       if (idx >= displayCount && idx < allResultCount - 5) {
@@ -351,7 +352,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         } else {
           cleanSid = sid.replace(/^iteration_\d+./, "");
         }
-        lines.push(`    - ${cleanSid}: ${(resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : (resultEntry as any).output ? "success" : "(unknown)"}`);
+        lines.push(`    - ${cleanSid}: ${(resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success"}`);
       } else {
         const statusStr = (resultEntry as any).timedOut ? "timeout" : ((resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown");
         lines.push(`    - Iteration ${iterNum || '?'} (${statusStr})`);
@@ -380,7 +381,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
   if (totalEscapedOrSpecial > 0) {
     for (const child of childrenResults) {
       const meta = (child as any)._inputSkippedMeta || (child as any).iterationSkippedByInputEscapeCondition;
-      if (meta?.resolvedInput !== undefined && !((child as any).__inputDisplayOnly)) {
+      if (meta?.resolvedInput !== undefined && !((child as any)._inputDisplayOnly)) {
         lines.push(`    Input that triggered skip: "${String(meta.resolvedInput).substring(0, 200)}"`);
         break; // Show first one only to avoid clutter
       }

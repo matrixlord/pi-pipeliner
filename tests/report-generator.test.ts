@@ -186,6 +186,34 @@ for (const failure of FAILURES) {
 const timedOut = { failed: true, timedOut: true };
 assert(loopOf([child("slow", timedOut)]).includes("Iter 1: slow: timeout") && loopOf([...tenGood, child("slow", timedOut)]).includes("Iter 1: slow (timeout)"), "timed out loop step listed as timeout");
 
+const inputMarker = (n: number) => ({ stepId: `iteration_${n}:__INPUT__`, output: "", promptUsed: `(resolved loop input [4 chars]: "in ${n}")`, _inputDisplayOnly: true });
+const shortInput = loopOf([inputMarker(1), child("a"), child("b"), inputMarker(2), child("c"), child("d"), child("e")]);
+assert(!shortInput.includes("Iter 1: input") && !shortInput.includes("Iter 2: input") && shortInput.includes("Iter 1: e: success"), "loop input not listed as a step in the short list");
+assert(shortInput.includes('Loop input preview: (resolved loop input [4 chars]: "in 1")') && shortInput.includes('"in 2"'), "loop input of each round shown");
+const longInput = loopOf([inputMarker(1), ...tenGood, child("last")]);
+assert(!longInput.includes("Iter 1: input") && longInput.includes("(11 total)") && longInput.includes("Iter 1: last (success)"), "loop input not listed as a step in the long list");
+assert(loopOf([inputMarker(1), ...tenGood]).includes("  Children results:\n"), "loop input not counted as a step");
+
+const quiet = [child("silent", { output: "" }), child("pause", { output: undefined, noOutput: true })];
+const shortQuiet = loopOf(quiet);
+assert(shortQuiet.includes("Iter 1: silent: success") && shortQuiet.includes("Iter 1: pause: success"), "loop steps without output listed as success");
+const longQuiet = loopOf([...tenGood, ...quiet]);
+assert(longQuiet.includes("Iter 1: silent (success)") && longQuiet.includes("Iter 1: pause (success)"), "loop steps without output listed as success among more than 10");
+for (const failure of [...FAILURES, timedOut]) {
+  const status = "timedOut" in failure ? "timeout" : "failed";
+  const bad = child("bad", { ...failure, output: "" });
+  assert(loopOf([bad]).includes(`Iter 1: bad: ${status}`) && loopOf([...tenGood, bad]).includes(`Iter 1: bad (${status})`), `${Object.keys(failure).join("+")}: loop step without output listed as ${status}`);
+}
+
+const skipped = child("skipped", { output: "", escaped: true });
+assert(loopOf([skipped]).includes("(iteration_1.skipped) SKIPPED"), "skipped loop step listed with its id");
+assert(loopOf([...tenGood, skipped]).includes("- Iter 1: skipped (SKIPPED)"), "skipped loop step listed with its id among more than 10");
+const stoppedByInput = loopOf([
+  { stepId: "iteration_12", output: "", escaped: true, _inputSkippedMeta: { resolvedInput: "done" } },
+  { stepId: "iteration_12.a", output: "", escaped: true, _inputSkippedMeta: { iteration: 12 } },
+]);
+assert(stoppedByInput.includes('- Iteration 12 (SKIPPED)\n      Input: "done"\n    - Iter 12: a (SKIPPED)'), "round stopped by the loop input listed with its input and its steps");
+
 const rejected = reportOf({ ...promptResult, validatorFailed: true });
 assert(rejected.includes("Prompt Step (FAILED): p1") && rejected.includes("model response text here"), "prompt step with rejected answers marked as failed, with its last answer");
 assert(reportOf({ ...promptResult, modelFailed: true }).includes("Prompt Step (FAILED): p1"), "prompt step without a response marked as failed");
