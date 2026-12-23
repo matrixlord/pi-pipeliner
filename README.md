@@ -233,7 +233,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 |-------|----------|-------------|
 | `max` | yes | Most rounds to run, a whole number of at least `1`. If the loop has not ended by then, the pipeline stops as failed |
 | `children` | yes | Steps to run each round. Any type, loops included |
-| `outputEscapeCondition` | yes | `{ "<child id>": "<text>" }`. The loop ends after a round in which every named child's output contains its text |
+| `outputEscapeCondition` | yes | `{ "<child id>": "<text>" }`. The loop ends after a round in which every named child's output contains its text. A `wait` step or a loop without `summary` has no output: name one only if the loop can end through `input` and `inputEscapeCondition` |
 | `input`, `inputEscapeCondition` | no | Checked before every round. On a match the loop ends and the pipeline continues with the next step |
 | `greedy` | no | `true` ends a round as soon as a named child misses its text. Default `false` |
 | `isolated` | no | `true` clears the outputs and summary of the loop each time it starts. Use it for a loop inside another loop. Default `false` |

@@ -95,7 +95,7 @@ assert(result.success === false && result.error!.includes("provider/model-id"), 
 const nestedLoopGoodModel = JSON.stringify([{
   id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
   children: [{
-    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "child1": "[DONE]" },
+    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "child1": "[DONE]" }, summary: {},
     children: [{ id: "child1", type: "prompt", path: "test.md", model: "anthropic/claude-opus-4-5" }],
   }],
 }]);

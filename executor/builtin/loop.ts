@@ -2,6 +2,7 @@ import { getExecutor, type StepExecutor, type ValidationHelpers } from "../regis
 import { validateVariableRefs, resolvePromptPath, resolveScriptPath } from "../../pipeline/helpers.js";
 import { debugLog } from "../../debug-logger.js";
 import { DEFAULT_SUMMARY_TYPE } from "../loop-summary-utils.js";
+import { waitExecutor } from "./wait.js";
 import * as fs from "fs";
 
 const label = (step: any, loopId?: string) =>
@@ -31,6 +32,13 @@ function validateSummary(summary: any, loopId: string, p: string, helpers: Valid
     return `${p}: summary.type "${type}" has no executor that supports summaries`;
   }
   return executor.validateSummaryConfig?.(summary, { helpers, loopId }) ?? null;
+}
+
+function missingOutput(child: any): string | null {
+  const executor = getExecutor(child.type);
+  if (executor === waitExecutor) return "a wait step";
+  if (executor === loopExecutor && !child.summary) return "a loop without summary";
+  return null;
 }
 
 export const loopExecutor: StepExecutor = {
@@ -64,7 +72,15 @@ export const loopExecutor: StepExecutor = {
       const err = validateSummary(step.summary, step.id, p, ctx.helpers);
       if (err) return err;
     }
-    return ctx.validateChildren(step.children, step.id);
+    const childError = ctx.validateChildren(step.children, step.id);
+    if (childError) return childError;
+
+    if (step.input && step.inputEscapeCondition) return null;
+    for (const child of step.children) {
+      const missing = Object.hasOwn(oec, child.id) ? missingOutput(child) : null;
+      if (missing) return `${p} outputEscapeCondition["${child.id}"]: ${missing} has no output, so the loop can never end`;
+    }
+    return null;
   },
 
   resolve(step, ctx) {

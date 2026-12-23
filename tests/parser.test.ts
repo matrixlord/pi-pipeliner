@@ -1,4 +1,5 @@
 import { parsePipeline, extractVariables } from "../pipeline/parser.js";
+import { getExecutor, registerExecutor } from "../executor/registry.js";
 
 let passed = 0;
 let failed = 0;
@@ -192,7 +193,7 @@ for (const max of ["1.5", "0.5", "1e999", '"2"']) {
 }
 
 for (const max of ["1", "2.0"]) {
-  result = parsePipeline(`[{ "id": "l1", "type": "loop", "max": ${max}, "outputEscapeCondition": { "c1": "X" }, "children": [{ "id": "c1", "type": "wait" }] }]`);
+  result = parsePipeline(`[{ "id": "l1", "type": "loop", "max": ${max}, "outputEscapeCondition": { "c1": "X" }, "children": [{ "id": "c1", "type": "prompt", "path": "a.md" }] }]`);
   assert(result.success === true, `loop with max=${max} accepted`);
 }
 
@@ -316,7 +317,7 @@ assert(result.success === false && result.error !== undefined, "parsePipeline re
 const validNestedLoop = JSON.stringify([{
   id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
   children: [{
-    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "child1": "[DONE]" },
+    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "child1": "[DONE]" }, summary: {},
     children: [{ id: "child1", type: "prompt", path: "test.md" }]
   }]
 }]);
@@ -473,7 +474,7 @@ assert(
 const oecNestedSingleKey = JSON.stringify([{
   id: "outer", type: "loop", max: 3, outputEscapeCondition: { "inner": "[STOP]" },
   children: [{
-    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "worker": "[DONE]" },
+    id: "inner", type: "loop", max: 5, outputEscapeCondition: { "worker": "[DONE]" }, summary: {},
     children: [{ id: "worker", type: "prompt", path: "test.md" }]
   }]
 }]);
@@ -512,6 +513,46 @@ const oecNestedEmptyObject = JSON.stringify([{
 }]);
 result = parsePipeline(oecNestedEmptyObject);
 assert(result.success === false && result.error!.includes("at least one entry"), "OEC: nested loop empty object rejected");
+
+console.log("\nOEC on a child without output tests");
+
+const worker = { id: "worker", type: "prompt", path: "a.md" };
+const waitChild = { id: "w", type: "wait" };
+const innerLoop = (extra: any = {}) => ({ id: "inner", type: "loop", max: 2, outputEscapeCondition: { worker: "[DONE]" }, children: [worker], ...extra });
+const endingOn = (condition: any, children: any[], extra: any = {}) => ({ id: "l1", type: "loop", max: 3, outputEscapeCondition: condition, children, ...extra });
+const waitError = 'outputEscapeCondition["w"]: a wait step has no output, so the loop can never end';
+const innerError = 'outputEscapeCondition["inner"]: a loop without summary has no output, so the loop can never end';
+
+for (const [step, error, name] of [
+  [endingOn({ w: "X" }, [worker, waitChild]), waitError, "wait step"],
+  [endingOn({ worker: "X", w: "X" }, [worker, waitChild]), waitError, "wait step next to a step with output"],
+  [endingOn({ inner: "X" }, [innerLoop()]), innerError, "loop without summary"],
+  [endingOn({ w: "X" }, [worker, waitChild], { input: "{user:prompt}" }), waitError, "wait step, input without inputEscapeCondition"],
+  [endingOn({ w: "X" }, [worker, waitChild], { inputEscapeCondition: "STOP" }), waitError, "wait step, inputEscapeCondition without input"],
+  [endingOn({ w: "X" }, [worker, waitChild], { input: "", inputEscapeCondition: "STOP" }), waitError, "wait step, empty input"],
+] as Array<[any, string, string]>) {
+  result = parsePipeline(JSON.stringify([step]));
+  assert(result.error === `Loop step "l1" ${error}`, `OEC: ${name} rejected`);
+}
+result = parsePipeline(JSON.stringify([endingOn({ inner: "X" }, [innerLoop({ outputEscapeCondition: { w: "X" }, children: [waitChild], summary: {} })])]));
+assert(result.error === `Loop step "inner" (nested in "l1") ${waitError}`, "OEC: wait step rejected in a nested loop");
+result = parsePipeline(JSON.stringify([endingOn({ inner: "X" }, [innerLoop({ max: 0 })])]));
+assert(result.error === 'Loop step "inner" (nested in "l1") max must be a positive integer', "OEC: an error in the child is reported first");
+
+for (const [step, name] of [
+  [endingOn({ inner: "X" }, [innerLoop({ summary: {} })]), "loop with summary"],
+  [endingOn({ worker: "X" }, [worker, waitChild, innerLoop()]), "children without output that are not named"],
+  [endingOn({ worker: "X" }, [worker, { id: "toString", type: "wait" }]), "wait step with the id toString that is not named"],
+  [endingOn({ w: "X" }, [worker, waitChild], { input: "{l1:worker:output}", inputEscapeCondition: "STOP" }), "wait step in a loop that can end through input"],
+  [endingOn({ inner: "X" }, [innerLoop()], { input: "{l1:inner:worker:output}", inputEscapeCondition: "STOP" }), "loop without summary in a loop that can end through input"],
+] as Array<[any, string]>) {
+  assert(parsePipeline(JSON.stringify([step])).success === true, `OEC: ${name} accepted`);
+}
+
+const builtinWait = getExecutor("wait")!;
+registerExecutor({ type: "wait", async execute(step: any) { return { stepId: step.id, output: "X" }; } }, "local");
+assert(parsePipeline(JSON.stringify([endingOn({ w: "X" }, [waitChild])])).success === true, "OEC: wait type replaced by an extension accepted");
+registerExecutor(builtinWait, "builtin");
 
 console.log("\nLoop isolated field tests");
 
@@ -575,7 +616,7 @@ console.log("\nInput field type tests");
 
 const inputFieldSteps = (extra: any): any[] => [
   { id: "p1", type: "prompt", path: "a.md", ...extra },
-  { id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" }, children: [{ id: "c1", type: "prompt", path: "a.md" }], ...extra },
+  { id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" }, summary: {}, children: [{ id: "c1", type: "prompt", path: "a.md" }], ...extra },
 ];
 const inLoop = (child: any) => ({ id: "outer", type: "loop", max: 1, outputEscapeCondition: { [child.id]: "x" }, children: [child] });
 for (const field of ["input", "inputEscapeCondition"]) {
@@ -615,7 +656,7 @@ result = parsePipeline(JSON.stringify([{
   children: [
     { id: "a", type: "prompt", path: "a.md", async: true },
     {
-      id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, async: true,
+      id: "inner", type: "loop", max: 5, outputEscapeCondition: { "c1": "[DONE]" }, summary: {}, async: true,
       children: [{ id: "c1", type: "prompt", path: "a.md", async: true }]
     },
   ]
