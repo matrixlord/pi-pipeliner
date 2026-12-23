@@ -67,7 +67,15 @@ function validateStep(step: any, loopId?: string): string | null {
       : `Invalid type in step "${step.id}": ${step.type} (known types: ${known})`;
   }
 
-  if ("inputEscapeCondition" in step && typeof step.inputEscapeCondition === "string" && !step.inputEscapeCondition.trim()) {
+  for (const field of ["input", "inputEscapeCondition"]) {
+    if (field in step && typeof step[field] !== "string") {
+      return loopId
+        ? `Step "${step.id}" in loop "${loopId}": ${field} must be a string`
+        : `${executor.type} step "${step.id}": ${field} must be a string`;
+    }
+  }
+
+  if ("inputEscapeCondition" in step && !step.inputEscapeCondition.trim()) {
     return loopId
       ? `Step "${step.id}" in loop "${loopId}": inputEscapeCondition cannot be empty or whitespace-only`
       : `${executor.type} step "${step.id}": inputEscapeCondition cannot be empty or whitespace-only`;

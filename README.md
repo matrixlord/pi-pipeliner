@@ -399,7 +399,7 @@ Keep the empty default export: pi also loads the extensions in a project's `.pi/
 | `waitsForAsync` | no | `true` when the step waits for all running `async` steps |
 | `summarize`, `validateSummaryConfig` | no | Let loops use the type for [summaries](#write-loop-summaries) |
 
-The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCondition` are checked for you. `persistOnFailure` and `async` have no effect on the `children` of your own step type. To support `input` and `inputEscapeCondition`, call `validateVariableRefs` and `checkInputEscape` as in the example.
+The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCondition` are checked for you. `persistOnFailure` and `async` have no effect on the `children` of your own step type. To support `input` and `inputEscapeCondition`, call `validateVariableRefs` and `checkInputEscape` as in the example.
 
 ### Context
 

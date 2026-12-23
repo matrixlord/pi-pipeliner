@@ -52,6 +52,8 @@ console.log("plugin step types go through parse and validation");
   assert(!inLoop.success && inLoop.error === 'Echo step "e": text must be a string' && seen.validateCtx.loopId === "l", "validate() runs for loop children with loopId");
   const blank = parsePipeline(JSON.stringify([{ id: "a", type: "echo", text: "x", inputEscapeCondition: "  " }]));
   assert(!blank.success && blank.error!.includes("inputEscapeCondition cannot be empty"), "generic inputEscapeCondition check applies to plugin steps");
+  const arrayInput = parsePipeline(JSON.stringify([{ id: "a", type: "echo", text: "x", input: ["y"] }]));
+  assert(!arrayInput.success && arrayInput.error === 'echo step "a": input must be a string', "generic input check applies to plugin steps");
   const unknown = parsePipeline(JSON.stringify([{ id: "a", type: "nope" }]));
   assert(!unknown.success && unknown.error!.includes('Invalid type in step "a": nope'), "unknown type rejected");
   const dup = parsePipeline(JSON.stringify([{ id: "a", type: "echo", text: "x" }, { id: "a", type: "echo", text: "y" }]));

@@ -558,6 +558,29 @@ for (const bad of ["true", 1, null, {}]) {
   assert(result.success === false && result.error!.includes('prompt step "p1": async must be a boolean'), `top-level async ${JSON.stringify(bad)} rejected`);
 }
 
+console.log("\nInput field type tests");
+
+const inputFieldSteps = (extra: any): any[] => [
+  { id: "p1", type: "prompt", path: "a.md", ...extra },
+  { id: "l1", type: "loop", max: 1, outputEscapeCondition: { c1: "x" }, children: [{ id: "c1", type: "prompt", path: "a.md" }], ...extra },
+];
+const inLoop = (child: any) => ({ id: "outer", type: "loop", max: 1, outputEscapeCondition: { [child.id]: "x" }, children: [child] });
+for (const field of ["input", "inputEscapeCondition"]) {
+  for (const bad of [["STOP"], [], {}, 5, 0, true, false, null]) {
+    for (const step of inputFieldSteps({ input: "STOP", inputEscapeCondition: "STOP", [field]: bad })) {
+      result = parsePipeline(JSON.stringify([step]));
+      assert(result.error === `${step.type} step "${step.id}": ${field} must be a string`, `${field} ${JSON.stringify(bad)} rejected on a ${step.type} step`);
+      result = parsePipeline(JSON.stringify([inLoop(step)]));
+      assert(result.error === `Step "${step.id}" in loop "outer": ${field} must be a string`, `${field} ${JSON.stringify(bad)} rejected on a ${step.type} step in a loop`);
+    }
+  }
+}
+for (const good of [{ input: "a", inputEscapeCondition: "b" }, { input: "", inputEscapeCondition: "b" }, { input: "a" }, { inputEscapeCondition: "b" }]) {
+  for (const step of inputFieldSteps(good)) {
+    assert(parsePipeline(JSON.stringify([step])).success && parsePipeline(JSON.stringify([inLoop(step)])).success, `${JSON.stringify(good)} accepted on a ${step.type} step`);
+  }
+}
+
 console.log("\nWait step tests");
 
 assert(parsePipeline(JSON.stringify([{ id: "w", type: "wait" }])).success === true, "top-level wait step accepted");
