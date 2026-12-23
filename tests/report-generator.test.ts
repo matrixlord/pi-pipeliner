@@ -214,6 +214,22 @@ const stoppedByInput = loopOf([
 ]);
 assert(stoppedByInput.includes('- Iteration 12 (SKIPPED)\n      Input: "done"\n    - Iter 12: a (SKIPPED)'), "round stopped by the loop input listed with its input and its steps");
 
+const listed = (report: string) => report.split("\n").filter((line) => line.startsWith("    - "));
+const good = (count: number) => Array.from({ length: count }, (_, i) => child(`good${i}`));
+for (const [count, shown] of [[5, 5], [7, 5], [9, 5], [10, 10], [19, 19], [20, 20], [40, 20]]) {
+  const without = listed(loopOf(good(count)));
+  assert(without.length === Math.min(count, count > 10 ? 20 : 5), `${count} successful loop steps: ${without.length} listed`);
+  for (const failure of FAILURES) {
+    const lines = listed(loopOf([...good(count), child("bad", failure)]));
+    assert(lines.length === shown + 1 && /Iter 1: bad(: failed| \(failed\))$/.test(lines[shown]), `${Object.keys(failure)[0]}: failed loop step after ${count} others listed`);
+  }
+}
+const bothFailed = [child("bad", { failed: true }), child("bad2", { modelFailed: true })];
+assert(listed(loopOf([...good(6), ...bothFailed])).slice(5).join() === "    - Iter 1: bad: failed,    - Iter 1: bad2: failed", "two failed loop steps listed in the short list");
+assert(listed(loopOf([...good(30), ...bothFailed])).slice(20).join() === "    - Iter 1: bad (failed),    - Iter 1: bad2 (failed)", "two failed loop steps listed in the long list");
+assert(listed(loopOf([child("bad", { failed: true }), ...good(8)])).length === 5, "failed loop step at the start listed once");
+assert(listed(loopOf([inputMarker(1), skipped, ...good(25), ...bothFailed.slice(0, 1)])).at(-1) === "    - Iter 1: bad (failed)", "failed loop step listed after a skipped step");
+
 const rejected = reportOf({ ...promptResult, validatorFailed: true });
 assert(rejected.includes("Prompt Step (FAILED): p1") && rejected.includes("model response text here"), "prompt step with rejected answers marked as failed, with its last answer");
 assert(reportOf({ ...promptResult, modelFailed: true }).includes("Prompt Step (FAILED): p1"), "prompt step without a response marked as failed");

@@ -263,14 +263,14 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
 
   if (allResultCount > 10 || totalEscapedOrSpecial > 0) {
     lines.push(`  Children results (${allResultCount} total):`);
-    for (let i = 0; i < allResultCount && i < 20; i++) {
+    for (let i = 0; i < allResultCount; i++) {
       // Find the actual result at index i, skipping input-only markers and nested loops
       let idx = 0;
       for (const child of childrenResults) {
         if ((child as any)._inputDisplayOnly) continue;
         if (isLoopExecutionResult(child)) continue;
 
-        if (idx === i && idx < 20) {
+        if (idx === i && (idx < 20 || hasFailed(child))) {
           const resultEntry = child;
           const meta = (resultEntry as any)._inputSkippedMeta || (resultEntry as any).iterationSkippedByInputEscapeCondition;
           let iterNum: number | undefined;
@@ -326,7 +326,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         break;
       }
 
-      if (idx >= displayCount) continue;
+      if (idx >= displayCount && !hasFailed(child)) continue;
 
       const resultEntry = child;
       const meta = (resultEntry as any)._inputSkippedMeta || (resultEntry as any).iterationSkippedByInputEscapeCondition;
