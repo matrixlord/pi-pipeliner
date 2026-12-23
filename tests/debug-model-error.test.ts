@@ -25,6 +25,8 @@ const realSetTimeout = globalThis.setTimeout;
 (globalThis as any).setTimeout = (fn: any, ms?: number, ...args: any[]) => realSetTimeout(fn, ms === 10_000 ? 0 : ms, ...args);
 
 const PROVIDER_ERROR = [{ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "401: bad key" } }];
+const TOOL_LOOP = Array(10).fill({ type: "tool_execution_start", toolName: "read", args: { path: "a" } });
+const COMPACTION = [{ type: "compaction_start" }, { type: "compaction_end", result: {} }];
 
 async function attemptLines(replies: Array<string | Error>, events: any[][] = []): Promise<string> {
   (globalThis as any).__piMock = { replies, events };
@@ -65,6 +67,13 @@ expect("no answer", await attemptLines(["", ""]), [
   'Prompt "a" retry 1/1',
   'Prompt "a" attempt 2/2: no response from model',
   'Prompt step "a" FAILED: model returned no response',
+]);
+
+expect("repeated tool call", await attemptLines([], [TOOL_LOOP, COMPACTION, TOOL_LOOP]), [
+  'Prompt "a" attempt 1/2: tool call loop',
+  'Prompt "a" retry 1/1',
+  'Prompt "a" attempt 2/2: model error: same tool call 10 times in a row',
+  'Prompt step "a" FAILED: same tool call 10 times in a row',
 ]);
 
 expect("answer after an error", await attemptLines(["", "ok"], [PROVIDER_ERROR]), [

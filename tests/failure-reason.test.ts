@@ -63,6 +63,10 @@ const NO_KEY = "No API key found for lmstudio.";
 const PROVIDER_ERROR = [{ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "401: bad key" } }];
 const NO_ANSWER = [{ type: "message_end", message: { role: "assistant", stopReason: "stop" } }];
 const COMPACTION = [{ type: "compaction_start" }, { type: "compaction_end", result: {} }];
+const TOOL_LOOP = [...Array(10).fill({ type: "tool_execution_start", toolName: "read", args: { path: "a" } }), { type: "message_end", message: { role: "assistant", stopReason: "aborted", errorMessage: "Request was aborted" } }];
+const THINKING_ONLY = [{ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 1, output: 5 } } }];
+const CUT_OFF = [{ type: "message_end", message: { role: "assistant", stopReason: "length" } }];
+const SAME_CALL = "same tool call 10 times in a row";
 
 await check("unknown model", prompt({ model: "x/none" }), `failed: ${NOT_FOUND}`, NOT_FOUND);
 await check("\nmodel without credentials", prompt({ model: "x/known" }), `failed: ${NO_CREDENTIALS}`, NO_CREDENTIALS, [], false);
@@ -72,6 +76,13 @@ await check("\nno answer after a provider error", prompt(), "returned no respons
 await check("\nprovider error after a rejected answer", prompt({ validator: REJECT }), "failed: 401: bad key", "401: bad key", ["wrong answer"], true, [NO_ANSWER, ...Array(9).fill(PROVIDER_ERROR)]);
 await check("\nno answer after a provider error in the same attempt", prompt(), "returned no response from model", "no response from model", [], true, [[...PROVIDER_ERROR, ...COMPACTION], NO_ANSWER, [...PROVIDER_ERROR, ...COMPACTION], NO_ANSWER]);
 await check("\nno answer on every attempt", prompt(), "returned no response from model", "no response from model", ["", ""]);
+await check("\nrepeated tool call on every attempt", prompt(), `failed: ${SAME_CALL}`, SAME_CALL, [], true, [TOOL_LOOP, TOOL_LOOP]);
+for (const [name, first] of [["a compaction", COMPACTION], ["thinking only", THINKING_ONLY], ["a cut off answer", CUT_OFF]] as Array<[string, any[]]>) {
+  await check(`\nrepeated tool call after ${name}`, prompt(), `failed: ${SAME_CALL}`, SAME_CALL, [], true, [first, TOOL_LOOP, first, TOOL_LOOP]);
+}
+await check("\nrepeated tool call after a rejected answer", prompt({ validator: REJECT }), `failed: ${SAME_CALL}`, SAME_CALL, ["wrong answer", "", "wrong answer", ""], true, [NO_ANSWER, TOOL_LOOP, NO_ANSWER, TOOL_LOOP]);
+await check("\nno answer after a repeated tool call", prompt(), "returned no response from model", "no response from model", [], true, [TOOL_LOOP, NO_ANSWER]);
+await check("\nprovider error after a repeated tool call", prompt(), "failed: 401: bad key", "401: bad key", [], true, [TOOL_LOOP, PROVIDER_ERROR]);
 await check("\nplugin step without a reason", { id: "a", type: "own" }, "failed", "unknown");
 
 console.log("\nlast answer rejected by the validator");

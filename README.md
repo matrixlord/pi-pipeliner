@@ -431,7 +431,7 @@ The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCon
 - `executeStep(child, basePath, variables, debugCtx, scope, fullPath)`: runs a child step and returns its result
   - `scope` is the path of your own step: `` ctx.parentScope ? `${ctx.parentScope}:${step.id}` : step.id ``
   - The output is not stored. When `result.output` is not `undefined` and `noOutput` is not set, set `` ctx.variables[`${scope}:${child.id}:output`] `` yourself. Loops have no `output` and store their summary themselves
-  - A failed child has `failed`, `modelFailed` or `validatorFailed` set to `true`. `modelError` has the error of the model, if any
+  - A failed child has `failed`, `modelFailed` or `validatorFailed` set to `true`. `modelError` says why the model failed, if known
 - `usage`: adds your [token counts](#count-tokens) to the report
 - `helpers`:
 

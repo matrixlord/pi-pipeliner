@@ -12,6 +12,7 @@ import type { StepUsage } from "./usage-tracker.js";
 const MAX_VALIDATOR_RETRIES = 10;
 const MAX_LENGTH_CONTINUATIONS = 10;
 const MAX_IDENTICAL_TOOL_CALLS = 10;
+const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a row`;
 const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
 
 // This file lives one directory below the extension root (executor/prompt.ts),
@@ -344,7 +345,7 @@ export async function executePrompt(
           debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: tool call loop`);
         }
         if (attempt === maxRetries) {
-          return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+          return { output: "(no response from model)", modelFailed: true, modelError: TOOL_LOOP_ERROR, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
         continue;
       }
@@ -412,6 +413,7 @@ export async function executePrompt(
 
       if (!output) {
         session.dispose();
+        if (toolLoopDetected) lastModelError = TOOL_LOOP_ERROR;
         if (isDebug) {
           debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: ${lastModelError ? `model error: ${lastModelError}` : "no response from model"}`);
         }
@@ -472,7 +474,7 @@ export async function executePrompt(
             debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: tool call loop`);
           }
           if (attempt === maxRetries) {
-            return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+            return { output: "(no response from model)", modelFailed: true, modelError: TOOL_LOOP_ERROR, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
           }
           continue;
         }
