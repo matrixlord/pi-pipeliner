@@ -17,8 +17,8 @@ for test_file in "$TEST_DIR"/*.test.ts; do
   if [ "${PIPESTATUS[0]}" -ne 0 ]; then FAILED_FILES="${FAILED_FILES} $(basename "$test_file")"; fi
 done
 
-TOTAL_PASSED=$(grep -oh '[0-9]* passed' "$LOG_FILE" | grep -o '[0-9]*' | awk '{s+=$1} END {print s}')
-TOTAL_FAILED=$(grep -oh '[0-9]* failed' "$LOG_FILE" | grep -o '[0-9]*' | awk '{s+=$1} END {print s}')
+TOTAL_PASSED=$(grep '^Results: ' "$LOG_FILE" | grep -o '[0-9]* passed' | grep -o '[0-9]*' | awk '{s+=$1} END {print s}')
+TOTAL_FAILED=$(grep '^Results: ' "$LOG_FILE" | grep -o '[0-9]* failed' | grep -o '[0-9]*' | awk '{s+=$1} END {print s}')
 
 if [ -z "${TOTAL_PASSED}" ]; then TOTAL_PASSED=0; fi
 if [ -z "${TOTAL_FAILED}" ]; then TOTAL_FAILED=0; fi

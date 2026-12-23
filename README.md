@@ -507,4 +507,4 @@ With `summarize`, a loop can use your type: `"summary": { "type": "shout" }`.
 bash ~/.pi/agent/extensions/pipeliner/run-tests.sh
 ```
 
-Add tests as `tests/<name>.test.ts`.
+Add tests as `tests/<name>.test.ts`. The total counts only the lines that start with `Results: `, such as `Results: 3 passed, 0 failed`.

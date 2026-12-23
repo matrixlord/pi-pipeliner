@@ -58,5 +58,19 @@ console.log("\nrun-tests.sh reports broken tests");
   assert(result.stderr.includes("ERR_MODULE_NOT_FOUND"), "the import error is visible");
 }
 
+console.log("\nrun-tests.sh counts only the results of the tests");
+{
+  const logs = 'console.log("attempt 1/3 failed");\nconsole.log("7 passed");\nconsole.log("Old Results: 4 passed, 5 failed");\n';
+  const results = (passed: number, failed: number) => `console.log("\\nResults: ${passed} passed, ${failed} failed");\n`;
+  const good = run({ logs: logs + results(3, 0), works: results(2, 0) });
+  assert(good.stdout.includes("Total: 5 passed, 0 failed\n"), "log text is not counted");
+  assert(good.status === 0, "log text does not fail the run");
+  const bad = run({ exits: `${logs}${results(1, 2)}process.exit(1);\n`, works: results(2, 0) });
+  assert(bad.stdout.includes("Total: 3 passed, 2 failed\n"), "failed tests are counted");
+  assert(bad.status === 1 && bad.stdout.includes("Failed files: exits.test.ts\n"), "failed tests fail the run");
+  const exitsZero = run({ silent: results(1, 2) });
+  assert(exitsZero.status === 1 && exitsZero.stdout.includes("Total: 1 passed, 2 failed\n"), "failed tests fail the run even when the file exits with 0");
+}
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
