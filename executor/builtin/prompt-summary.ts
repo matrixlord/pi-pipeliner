@@ -1,6 +1,7 @@
 import type { SummaryConfig, SummarizeContext, SummarySession, SummaryValidateContext } from "../registry.js";
 import { resolveModel } from "./model.js";
 import { trackSessionUsage } from "../session-usage.js";
+import { debugLog } from "../../debug-logger.js";
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -38,6 +39,8 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
   session.subscribe((event: any) => {
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       text += event.assistantMessageEvent.delta;
+    } else if (ctx.isDebug && event.type === "message_end" && event.message?.role === "assistant" && event.message.errorMessage) {
+      debugLog(`Summary model error for loop "${ctx.loopId}" iteration ${ctx.iteration}: ${event.message.errorMessage}`);
     }
   });
 

@@ -368,9 +368,9 @@ async function callSummaryModel(
         return result;
       }
     } catch (err) {
-      if (attempt === maxRetries && isDebug) {
+      if (isDebug) {
         const msg = err instanceof Error ? err.message : String(err);
-        debugLog(`Summary model call failed for loop "${loopId}" at iteration ${iteration}: ${msg}`);
+        debugLog(`Summary model attempt ${attempt + 1}/${maxRetries + 1} failed for loop "${loopId}" iteration ${iteration}: ${msg}`);
       }
     } finally {
       session?.dispose();
@@ -379,7 +379,7 @@ async function callSummaryModel(
   }
 
   if (isDebug) {
-    debugLog(`Summary model call for loop "${loopId}" iteration ${iteration} returned empty after ${maxRetries + 1} attempts, ${childScope}:output unchanged`);
+    debugLog(`Summary model gave no summary for loop "${loopId}" iteration ${iteration} after ${maxRetries + 1} attempts, ${childScope}:output unchanged`);
   }
   return null;
 }
