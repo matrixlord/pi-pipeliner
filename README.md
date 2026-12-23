@@ -138,7 +138,7 @@ List the only tools it may use. This step can read files but not change them:
 { "id": "data", "type": "prompt", "path": "data.md", "validator": "is-json.sh" }
 ```
 
-`.pi/scripts/is-json.sh` is run with `bash` and gets the answer on stdin. Exit code `0` accepts it. With any other code, what the script prints is sent back to the model, which answers again:
+`.pi/scripts/is-json.sh` is run with `bash` and gets the answer on stdin. Exit code `0` accepts it. With any other code, what the script prints is sent back to the model, which answers again. If it prints nothing, the model is only told that its answer was rejected:
 
 ```bash
 python3 -m json.tool > /dev/null || { echo "Answer with valid JSON only."; exit 1; }
@@ -446,7 +446,7 @@ The fields `id`, `type`, `async`, `persistOnFailure` and a blank `inputEscapeCon
 | `assemblePrompt(step, basePath, variables, isDebug, { injectTools })` | `{ promptUsed, systemPrompt, userPrompt, resolvedPath }` built from `path`, `append` and `prepend`. `promptUsed` is the complete text. When the step must be skipped, the object has `escaped: true` instead: add `stepId` and return it |
 | `findPromptFile(name, basePath)` | Path of a prompt file |
 | `injectToolsContext(text, tools)` | Prompt text with a `tools:` line in its frontmatter |
-| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash |
+| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash. When a rejecting script prints nothing, `stdout` is a standard message for the model |
 | `skillsPrompt(cwd)` | Text that lists the available pi skills |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |

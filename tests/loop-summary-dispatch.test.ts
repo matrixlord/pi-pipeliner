@@ -107,6 +107,13 @@ console.log("\nsummary validator re-prompts through reply()");
   await runLoop({ type: "fakesum", validator: killed });
   assert(calls.replies.length === 9 && calls.replies[0] === "wrong", "every summary rejected when a signal kills the validator");
 }
+{
+  const quiet = path.join(dir, "quiet.sh");
+  fs.writeFileSync(quiet, "grep -q FINAL\n");
+  reset(["draft"]);
+  await runLoop({ type: "fakesum", validator: quiet });
+  assert(calls.replies.length === 1 && calls.replies[0].includes("rejected"), "rejection sent through reply() when the validator prints nothing");
+}
 
 console.log("\nfailed summary attempts are retried by the core");
 {

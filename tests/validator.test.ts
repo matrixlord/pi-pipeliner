@@ -225,7 +225,7 @@ function validatorModelResponseLog(output: string): string {
   assert(failLog.includes("exit=1"), "fail result log shows exit=1");
   assert(failLog.startsWith("  [validator] ←"), "result log uses ← arrow");
 
-  const emptyLog = validatorResultLog(1, "");
+  const emptyLog = validatorResultLog(0, "");
   assert(emptyLog.includes("(no output)"), "empty stdout shown as (no output)");
 }
 

@@ -1,5 +1,6 @@
 // Verifies that the text a validator script prints is returned undamaged and
-// that only exit code 0 is returned as 0: imports the real prompt.ts with the mocked SDK.
+// that only exit code 0 is returned as 0, and that a rejection always has a
+// text: imports the real prompt.ts with the mocked SDK.
 //
 // Run via run-tests.sh (requires the .loader marker for the mock hooks).
 
@@ -44,6 +45,16 @@ console.log("\nValidator exit code");
   assert(crashed.exitCode === 1, `crash of a script started with exec: rejected (${crashed.exitCode})`);
   assert((await run("exit 0")).exitCode === 0, "exit 0 kept");
   assert((await run("exit 3")).exitCode === 3, "exit 3 kept");
+}
+
+console.log("\nValidator that prints nothing");
+
+{
+  const rejected = "Your answer was rejected by a validation script. Correct it and answer again.";
+  assert(await outputOf("grep -q DONE") === rejected, "rejection: standard message");
+  assert(await outputOf("echo '  '; exit 1") === rejected, "rejection with blank text: standard message");
+  assert(await outputOf("kill -9 $$") === rejected, "killed by a signal: standard message");
+  assert(await outputOf("exit 0") === "", "accepted: no text");
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

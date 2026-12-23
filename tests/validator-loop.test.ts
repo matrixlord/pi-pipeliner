@@ -27,6 +27,7 @@ function script(name: string, content: string): string {
 const REJECT = script("reject.sh", "echo wrong; exit 1");
 const KILLED = script("killed.sh", "echo wrong; kill -9 $$");
 const ACCEPT_DONE = script("accept-done.sh", 'grep -q DONE || { echo "say DONE"; exit 1; }');
+const QUIET = script("quiet.sh", "grep -q DONE");
 
 const check = (overrides: Record<string, any> = {}): any => ({ id: "check", type: "prompt", path: "hello.md", validator: REJECT, ...overrides });
 const work = (children: any[], overrides: Record<string, any> = {}): any => ({ id: "work", type: "loop", max: 3, outputEscapeCondition: { check: "DONE" }, children, ...overrides });
@@ -44,7 +45,7 @@ async function run(pipeline: any[], replies: string[]) {
   };
   const result: any = await executePipeline(pipeline, "go", path.join(process.cwd(), "x.json"), debugCtx);
   delete (globalThis as any).__piMock;
-  return { result, notifications, repliesLeft: mock.replies.length };
+  return { result, notifications, repliesLeft: mock.replies.length, prompts: mock.prompts };
 }
 
 const REASON = 'Child step "check" in loop "work" (iteration 1) failed output validation';
@@ -92,6 +93,14 @@ console.log("\nanswer accepted after a rejection: loop continues");
   const { result } = await run([work([check({ validator: ACCEPT_DONE })]), after], ["no", "DONE", "end"]);
   assert(!result.failed && result.steps[0].stoppedBecause === "output_escape_condition_met", "loop ends on its exit text");
   assert(result.steps[1].output === "end", "next step runs");
+}
+
+console.log("\nvalidator that prints nothing: the model is told about the rejection");
+
+{
+  const { result, prompts } = await run([check({ validator: QUIET })], ["no", "DONE"]);
+  assert(!result.failed && result.steps[0].output === "DONE", "second answer accepted");
+  assert(prompts.length === 2 && prompts[1].includes("rejected"), `rejection sent as the next message (${JSON.stringify(prompts[1])})`);
 }
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

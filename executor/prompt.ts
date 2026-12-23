@@ -10,6 +10,7 @@ import { trackSessionUsage } from "./session-usage.js";
 import type { StepUsage } from "./usage-tracker.js";
 
 const MAX_VALIDATOR_RETRIES = 10;
+const REJECTED_WITHOUT_TEXT = "Your answer was rejected by a validation script. Correct it and answer again.";
 const MAX_LENGTH_CONTINUATIONS = 10;
 const MAX_IDENTICAL_TOOL_CALLS = 10;
 const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a row`;
@@ -679,7 +680,8 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     proc.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; });
     proc.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; });
     proc.on("close", (code: number | null) => {
-      resolve({ exitCode: code ?? 1, stdout: (stdout + stderr).trim() });
+      const exitCode = code ?? 1;
+      resolve({ exitCode, stdout: (stdout + stderr).trim() || (exitCode === 0 ? "" : REJECTED_WITHOUT_TEXT) });
     });
     proc.on("error", (err: Error) => {
       resolve({ exitCode: 1, stdout: err.message });
