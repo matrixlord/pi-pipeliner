@@ -25,12 +25,11 @@ export default function (pi: ExtensionAPI) {
         rawArgs = String(args ?? "");
       }
 
-      const debugMode = rawArgs.startsWith("--debug ") || rawArgs === "--debug";
-      const cleanArgs = debugMode ? rawArgs.slice(8).trim() : rawArgs.trim();
+      const parts = rawArgs.trim().split(/\s+/);
+      const debugMode = parts[0] === "--debug";
+      if (debugMode) parts.shift();
 
-      const parts = cleanArgs.trim().split(/\s+/);
-      
-      if (parts.length === 0 || !parts[0]) {
+      if (!parts[0]) {
         ctx.ui.notify("Usage: /pipe [--debug] <pipeline-name> [optional user prompt]", "error");
         return { success: false, error: "Missing pipeline name" };
       }
