@@ -202,21 +202,20 @@ A `wait` step accepts only `id` and `type`.
 
 ### Prompt step
 
-Each prompt step runs in a new session. It does not see your chat or the other steps, only its prompt file, its variables and what pi gives every session: your `AGENTS.md` or `CLAUDE.md` files and your skills.
+Each prompt step runs in a new session. It does not see your chat or the other steps, only its prompt file, its variables and what pi gives every session: your `AGENTS.md` or `CLAUDE.md` files and, if the step has `read` or `bash`, your skills.
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `path` | yes | Prompt file, for example `"review.md"` |
 | `append` | no | Text added after the prompt file. A string, or an array of strings joined with line breaks |
 | `prepend` | no | Text added before the prompt file. Same format as `append` |
-| `tools` | no | The only tools the model may use: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` or tools of your pi extensions. Default: pi's default tools (`read`, `write`, `edit`, `bash`, unless you changed `defaultTools` in pi's settings) and all tools of your pi extensions |
+| `tools` | no | The only tools the model may use: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` or tools of your pi extensions. Empty list: no tools. Default: pi's default tools (`read`, `write`, `edit`, `bash`, unless you changed `defaultTools` in pi's settings) and all tools of your pi extensions |
 | `model` | no | `"provider/model-id"`. Default: the model selected in pi |
 | `effort` | no | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Default: pi's default thinking level |
 | `retry` | no | Extra attempts when the model fails or gives no answer. At least `1`, default `3`. The first retry waits 10 seconds, each further one twice as long |
 | `validator` | no | Bash script that checks the answer, up to 10 times. To use another language, call it from the bash script |
 
 - With `append` or `prepend`, the prompt file goes into the system prompt and the added text is the user message. Without them, the prompt file is the user message
-- An empty `tools` list only tells the model not to use tools. It does not remove them
 - Unknown names in `tools` are ignored
 - The step's output is the model's text after its last tool call
 - An attempt that makes the same tool call 10 times in a row is stopped and counts as failed

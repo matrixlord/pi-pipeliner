@@ -197,7 +197,7 @@ export async function executePrompt(
         cwd: process.cwd(),
         resourceLoader,
       };
-      if (step.tools && step.tools.length > 0) {
+      if (step.tools) {
         sessionOptions.tools = step.tools;
       }
       if (step.effort) {
