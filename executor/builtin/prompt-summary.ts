@@ -39,8 +39,13 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
   session.subscribe((event: any) => {
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       text += event.assistantMessageEvent.delta;
-    } else if (ctx.isDebug && event.type === "message_end" && event.message?.role === "assistant" && event.message.errorMessage) {
-      debugLog(`Summary model error for loop "${ctx.loopId}" iteration ${ctx.iteration}: ${event.message.errorMessage}`);
+    } else if (event.type === "message_end" && event.message?.role === "assistant") {
+      if (event.message.stopReason === "error") text = "";
+      if (ctx.isDebug && event.message.errorMessage) {
+        debugLog(`Summary model error for loop "${ctx.loopId}" iteration ${ctx.iteration}: ${event.message.errorMessage}`);
+      }
+    } else if (event.type === "compaction_end" && event.willRetry) {
+      text = "";
     }
   });
 

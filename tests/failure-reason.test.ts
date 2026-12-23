@@ -72,8 +72,9 @@ await check("unknown model", prompt({ model: "x/none" }), `failed: ${NOT_FOUND}`
 await check("\nmodel without credentials", prompt({ model: "x/known" }), `failed: ${NO_CREDENTIALS}`, NO_CREDENTIALS, [], false);
 await check("\nmodel error on every attempt", prompt(), `failed: ${NO_KEY}`, NO_KEY, [new Error(NO_KEY), new Error(NO_KEY)]);
 await check("\nprovider error on every attempt", prompt(), "failed: 401: bad key", "401: bad key", ["", ""], true, [PROVIDER_ERROR, PROVIDER_ERROR]);
+await check("\npartial answer before a provider error on every attempt", prompt(), "failed: 401: bad key", "401: bad key", ["partial", "partial"], true, [PROVIDER_ERROR, PROVIDER_ERROR]);
 await check("\nno answer after a provider error", prompt(), "returned no response from model", "no response from model", ["", ""], true, [PROVIDER_ERROR]);
-await check("\nprovider error after a rejected answer", prompt({ validator: REJECT }), "failed: 401: bad key", "401: bad key", ["wrong answer"], true, [NO_ANSWER, ...Array(9).fill(PROVIDER_ERROR)]);
+await check("\nprovider error after a rejected answer", prompt({ validator: REJECT }), "failed: 401: bad key", "401: bad key", ["wrong answer", "partial", "wrong answer"], true, [NO_ANSWER, PROVIDER_ERROR, NO_ANSWER, PROVIDER_ERROR]);
 await check("\nno answer after a provider error in the same attempt", prompt(), "returned no response from model", "no response from model", [], true, [[...PROVIDER_ERROR, ...COMPACTION], NO_ANSWER, [...PROVIDER_ERROR, ...COMPACTION], NO_ANSWER]);
 await check("\nno answer on every attempt", prompt(), "returned no response from model", "no response from model", ["", ""]);
 await check("\nrepeated tool call on every attempt", prompt(), `failed: ${SAME_CALL}`, SAME_CALL, [], true, [TOOL_LOOP, TOOL_LOOP]);
@@ -86,9 +87,9 @@ await check("\nprovider error after a repeated tool call", prompt(), "failed: 40
 await check("\nplugin step without a reason", { id: "a", type: "own" }, "failed", "unknown");
 
 console.log("\nlast answer rejected by the validator");
-for (const [name, last, event] of [["empty answer", "", NO_ANSWER], ["partial answer before a provider error", "partial", PROVIDER_ERROR]] as Array<[string, string, any[]]>) {
-  const { result } = await run(prompt({ validator: REJECT }), [...Array(9).fill("wrong answer"), last], true, [...Array(9).fill(NO_ANSWER), event]);
-  assert(result.failReason === 'Step "a" output validation failed after 10 attempts', `${name}: ${result.failReason}`);
+{
+  const { result } = await run(prompt({ validator: REJECT }), Array(9).fill("wrong answer"), true, Array(10).fill(NO_ANSWER));
+  assert(result.failReason === 'Step "a" output validation failed after 10 attempts', `empty answer: ${result.failReason}`);
 }
 
 console.log("\nplugin step with a reason");

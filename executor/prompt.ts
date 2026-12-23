@@ -265,6 +265,7 @@ export async function executePrompt(
           if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
         } else if (event.type === "compaction_end") {
           isCompactionRunning = false;
+          if (event.willRetry) accumulatedText = "";
           // Track successful threshold compaction: session is alive but needs re-prompting.
           // willRetry=false fires for both failed compaction AND successful threshold compaction.
           // Distinguish by checking result is non-null and no error.
@@ -305,6 +306,7 @@ export async function executePrompt(
         } else if (event.type === "message_end" && event.message?.role === "assistant") {
           const msg = event.message;
           lastStopReason = msg.stopReason;
+          if (msg.stopReason === "error") accumulatedText = "";
           lastModelError = msg.stopReason === "error" ? msg.errorMessage : undefined;
           lastOutputTokens = msg.usage?.output ?? 0;
           if (isDebug) {
@@ -460,7 +462,7 @@ export async function executePrompt(
           await session.prompt(vStdout);
           await waitForIdle(validatorIdlePromise);
           if (idleTimer) clearTimeout(idleTimer);
-          if (toolLoopDetected) break;
+          if (toolLoopDetected || lastStopReason === "error") break;
           output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
           if (isDebug) {
             debugLog(`  [validator] model response (${output.length} chars):\n${output}`);
@@ -469,12 +471,12 @@ export async function executePrompt(
 
         session.dispose();
 
-        if (toolLoopDetected) {
+        if (toolLoopDetected || lastStopReason === "error") {
           if (isDebug) {
-            debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: tool call loop`);
+            debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: ${toolLoopDetected ? "tool call loop" : `model error: ${lastModelError}`}`);
           }
           if (attempt === maxRetries) {
-            return { output: "(no response from model)", modelFailed: true, modelError: TOOL_LOOP_ERROR, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+            return { output: "(no response from model)", modelFailed: true, modelError: toolLoopDetected ? TOOL_LOOP_ERROR : lastModelError, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
           }
           continue;
         }
@@ -482,9 +484,6 @@ export async function executePrompt(
         if (!validatorPassed) {
           if (isDebug) {
             debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts, pipeline failing`);
-          }
-          if (!output && lastModelError) {
-            return { output: "(no response from model)", modelFailed: true, modelError: lastModelError, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
           }
           return { output, validatorFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
