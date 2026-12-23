@@ -663,8 +663,8 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     let stdout = "";
     let stderr = "";
     const proc = spawn("bash", [scriptPath], { cwd: process.cwd() });
-    proc.stdout?.on("data", (d: Buffer) => { stdout += String(d); });
-    proc.stderr?.on("data", (d: Buffer) => { stderr += String(d); });
+    proc.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; });
+    proc.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; });
     proc.on("close", (code: number | null) => {
       resolve({ exitCode: code ?? 0, stdout: (stdout + stderr).trim() });
     });
