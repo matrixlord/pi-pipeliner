@@ -452,11 +452,13 @@ export async function executePrompt(
           }
           accumulatedText = "";
           successfulCompaction = false;
+          lastToolCallKey = "";
           if (idleTimer) clearTimeout(idleTimer);
           const validatorIdlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
           await session.prompt(vStdout);
           await waitForIdle(validatorIdlePromise);
           if (idleTimer) clearTimeout(idleTimer);
+          if (toolLoopDetected) break;
           output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
           if (isDebug) {
             debugLog(`  [validator] model response (${output.length} chars):\n${output}`);
@@ -464,6 +466,16 @@ export async function executePrompt(
         }
 
         session.dispose();
+
+        if (toolLoopDetected) {
+          if (isDebug) {
+            debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: tool call loop`);
+          }
+          if (attempt === maxRetries) {
+            return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+          }
+          continue;
+        }
 
         if (!validatorPassed) {
           if (isDebug) {

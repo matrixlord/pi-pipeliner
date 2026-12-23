@@ -11,13 +11,14 @@
 // prompt() then streams the next reply as a text_delta, and the mock records the
 // session options, the resource loader options, the prompts sent and the dispose
 // count on the same object. mock.events = [[...], ...] lists extra session events
-// each prompt() emits before agent_end. An Error in replies makes that prompt() throw it.
+// each prompt() emits before agent_end. mock.aborted counts abort() calls. An Error in replies makes that prompt() throw it.
 export const createAgentSession = async (options) => {
   const mock = globalThis.__piMock;
   if (mock) {
     mock.options = options;
     mock.prompts = [];
     mock.disposed = 0;
+    mock.aborted ??= 0;
   }
   const listeners = [];
   const listener = (event) => { for (const cb of listeners) cb(event); };
@@ -39,6 +40,7 @@ export const createAgentSession = async (options) => {
       },
       subscribe: (cb) => { listeners.push(cb); },
       dispose: () => { if (mock) mock.disposed++; },
+      abort: async () => { if (mock) mock.aborted++; },
       setAutoRetryEnabled: () => {},
     },
   };
