@@ -6,6 +6,7 @@ import { registerBuiltinExecutors } from "./builtin/index.js";
 import { buildPluginHelpers } from "./plugin-api.js";
 import { AsyncSteps } from "./async-steps.js";
 import { UsageTracker } from "./usage-tracker.js";
+import { failureText } from "./failure.js";
 import { loadRunState, saveRunState, clearRunState } from "./run-state.js";
 
 registerBuiltinExecutors();
@@ -60,7 +61,7 @@ export async function executePipeline(
       failure ??= {
         step,
         reason: (result as any).failReason
-          || ((result as TPromptResult).validatorFailed ? `Step "${step.id}" output validation failed after ${10} attempts` : `Step "${step.id}" returned no response from model`),
+          || ((result as TPromptResult).validatorFailed ? `Step "${step.id}" output validation failed after ${10} attempts` : `Step "${step.id}" ${failureText(result)}`),
       };
       return;
     }

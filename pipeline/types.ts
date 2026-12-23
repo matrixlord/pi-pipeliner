@@ -100,6 +100,7 @@ export interface PromptExecutionResult extends Omit<PromptCallResult, 'output'> 
   escaped?: EscapedReason;
   variableResolutions: VariableResolution[];
   modelFailed?: boolean;
+  modelError?: string;
   validatorFailed?: boolean;
 }
 

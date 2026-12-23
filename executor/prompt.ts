@@ -151,7 +151,7 @@ export async function executePrompt(
   debugCtx: any,
   model: Model<any> | undefined,
   usage: StepUsage
-): Promise<{ output?: string; modelFailed?: boolean; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
+): Promise<{ output?: string; modelFailed?: boolean; modelError?: string; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
   const isDebug = !!(debugCtx as any).isDebug;
 
   const assembled = assemblePrompt(step, basePath, variables, isDebug, { injectTools: true });
@@ -238,6 +238,7 @@ export async function executePrompt(
       let accumulatedText = "";
       let successfulCompaction = false;
       let lastStopReason: string | undefined;
+      let lastModelError: string | undefined;
       let lastOutputTokens = 0;
       let lastToolCallKey = "";
       let identicalToolCalls = 0;
@@ -295,6 +296,7 @@ export async function executePrompt(
         } else if (event.type === "message_end" && event.message?.role === "assistant") {
           const msg = event.message;
           lastStopReason = msg.stopReason;
+          lastModelError = msg.stopReason === "error" ? msg.errorMessage : undefined;
           lastOutputTokens = msg.usage?.output ?? 0;
           if (isDebug) {
             const usage = msg.usage
@@ -416,7 +418,7 @@ export async function executePrompt(
           debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: no response from model`);
         }
         if (attempt === maxRetries) {
-          return { output: "(no response from model)", modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+          return { output: "(no response from model)", modelFailed: true, modelError: lastModelError, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
         continue;
       }
@@ -472,6 +474,9 @@ export async function executePrompt(
           if (isDebug) {
             debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts, pipeline failing`);
           }
+          if (!output && lastModelError) {
+            return { output: "(no response from model)", modelFailed: true, modelError: lastModelError, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+          }
           return { output, validatorFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
       } else {
@@ -486,7 +491,7 @@ export async function executePrompt(
         debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: model error: ${errMsg}`);
       }
       if (attempt === maxRetries) {
-        return { output: `(model error: ${errMsg})`, modelFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+        return { output: `(model error: ${errMsg})`, modelFailed: true, modelError: errMsg, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
       }
     }
   }

@@ -7,6 +7,7 @@ import { getExecutor, type SummaryConfig, type SummarySession } from "./registry
 import { buildPluginHelpers } from "./plugin-api.js";
 import { showSummarizer } from "./running-steps.js";
 import { childOrder } from "./greedy-order.js";
+import { failureText } from "./failure.js";
 import { UsageTracker } from "./usage-tracker.js";
 
 export { buildSummaryPrompt } from "./loop-summary-utils.js";
@@ -161,7 +162,7 @@ export async function executeLoop(
 
       if (result.modelFailed || result.validatorFailed || result.failed) {
         failure ??= {
-          reason: result.failReason || `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) ${result.validatorFailed ? "failed output validation" : "returned no response from model"}`,
+          reason: result.failReason || `Child step "${child.id}" in loop "${loop.id}" (iteration ${iteration}) ${result.validatorFailed ? "failed output validation" : failureText(result)}`,
         };
         return;
       }

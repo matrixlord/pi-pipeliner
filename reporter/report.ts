@@ -61,7 +61,7 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
           lines.push(`Prompt Step: ${promptStep.stepId}`);
         }
         if ((promptStep as any).modelFailed) {
-          lines.push("  Status: FAILED: no response from model");
+          lines.push(`  Status: FAILED: ${(promptStep as any).modelError || "no response from model"}`);
           lines.push(`  Timestamp: ${new Date(promptStep.timestamp).toISOString()}`);
           if (promptStep.selectedPrompt) {
             lines.push(`  Selected prompt: ${promptStep.selectedPrompt}`);

@@ -93,10 +93,11 @@ export const promptExecutor: StepExecutor = {
       }
     }
 
-    const failure = (output: string) => ({
+    const failure = (output: string, modelError: string) => ({
       stepId: step.id,
       output,
       modelFailed: true,
+      modelError,
       escaped: undefined as any,
       promptUsed: "",
       variableResolutions: [],
@@ -107,7 +108,7 @@ export const promptExecutor: StepExecutor = {
     if (resolution.error) {
       const msg = `(model error: ${resolution.error})`;
       if (isDebug) debugLog(`Prompt "${step.id}" FAILED: ${msg}`);
-      return failure(msg);
+      return failure(msg, resolution.error);
     }
     const stepModel = resolution.model;
 
@@ -142,6 +143,7 @@ export const promptExecutor: StepExecutor = {
         stepId: step.id,
         output: result.output || "(no response from model)",
         modelFailed: true,
+        modelError: result.modelError,
         escaped: undefined as any,
         promptUsed: result.promptUsed || "",
         variableResolutions: [],
