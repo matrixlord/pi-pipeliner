@@ -2,51 +2,6 @@
 
 A pi extension for executing pipelines defined as JSON files. Pipelines chain together prompt steps, python/bash scripts, loop constructs and any custom step type provided by an [executor plugin](#executor-plugins) to automate complex LLM workflows.
 
-## Extension Structure
-
-```
-pipeliner/
-├── index.ts              # Entry point - registers the /pipe command, loads executor plugins
-├── utils.ts              # Pipeline file search order (findPipelineFile), duration formatting (formatDuration)
-├── debug-logger.ts       # --debug log file writer; holds an async step's lines until it finishes; routes a callback's lines to its own file
-├── pipeline/             # Pipeline parsing and types
-│   ├── types.ts          # TypeScript interfaces for pipeline steps and results
-│   ├── parser.ts         # JSON parsing and validation, delegates per-type checks to executors
-│   └── helpers.ts        # Shared validation helpers, prompt/script path resolution, variable extraction
-├── executor/             # Step execution logic
-│   ├── registry.ts       # Executor contract (StepExecutor) and the type -> executor registry
-│   ├── loader.ts         # Autoloads executor plugins from ~/.pi/extensions and ./.pi/extensions
-│   ├── plugin-api.ts     # Helpers handed to plugins as ctx.helpers
-│   ├── builtin/          # Executor definitions of the built-in types (validate / resolve / execute)
-│   │   ├── index.ts      # Registers the built-ins
-│   │   ├── prompt.ts     # "prompt" type
-│   │   ├── prompt-summary.ts # "prompt" type's loop summarizer (summary hooks)
-│   │   ├── model.ts      # "provider/model-id" resolution against pi's model registry
-│   │   ├── python.ts     # "python" type
-│   │   ├── bash.ts       # "bash" type
-│   │   ├── loop.ts       # "loop" type
-│   │   └── wait.ts       # "wait" type
-│   ├── prompt.ts         # Prompt step engine: isolated sessions, retries, validator loop, prompt assembly
-│   ├── loop.ts           # Loop engine: iterations, async children, escape conditions, summaries
-│   ├── greedy-order.ts   # Greedy loop child order: escape children that missed run first
-│   ├── async-steps.ts    # Async step scheduler: background runs, reference, wait-step and greedy first-group waits, end wait
-│   ├── run-state.ts      # Failed run state: saves persistOnFailure outputs, restores them on the next run with the same prompt
-│   ├── running-steps.ts  # Running steps line: running steps and summarizers with path and elapsed time
-│   ├── usage-tracker.ts  # Token usage: per-session debug lines, per-pipeline grand totals, per-model totals of the run
-│   ├── session-usage.ts  # Records every model request of a pi session into the usage tracker
-│   ├── loop-summary-utils.ts # Loop summary prompt builder, default summary type
-│   ├── python.ts         # Python script execution
-│   ├── bash.ts           # Bash script execution
-│   └── executor.ts       # Main orchestration (executePipeline / executeStep)
-├── reporter/             # Report generation
-│   └── report.ts         # Final output formatting
-├── pipelines/            # Fallback pipelines (simple_test.json)
-├── prompts/              # Fallback prompts (hello.md, bye.md)
-├── scripts/              # Fallback scripts (hello.sh, hello.py)
-├── run-tests.sh          # Runs every tests/*.test.ts
-└── tests/                # Test files, mocks/ (pi SDK mock + loader hooks) and *.loader markers
-```
-
 ## Testing
 
 Run all tests from the pipeliner root directory:
