@@ -1,7 +1,7 @@
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 
 let logFilePath: string | null = null;
 
@@ -10,7 +10,7 @@ export function initDebugLogger(pipelinePath: string): void {
   
   const pipelineDir = path.dirname(pipelinePath);
   const projectRoot = findProjectRoot(pipelineDir);
-  const logsDir = path.join(projectRoot, ".pi", "logs");
+  const logsDir = path.join(projectRoot, CONFIG_DIR_NAME, "logs");
   
   try {
     if (!fs.existsSync(logsDir)) {
@@ -23,8 +23,8 @@ export function initDebugLogger(pipelinePath: string): void {
     }
     fs.appendFileSync(logFilePath, "");
   } catch (err) {
-    // Fallback to ~/.pi/agent/pipeliner-debug.log
-    const homeLogs = `${os.homedir()}/.pi/agent`;
+    // Fallback to pipeliner-debug.log in pi's agent folder
+    const homeLogs = getAgentDir();
     logFilePath = path.join(homeLogs, "pipeliner-debug.log");
     try {
       if (!fs.existsSync(homeLogs)) {

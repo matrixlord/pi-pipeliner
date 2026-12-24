@@ -5,7 +5,9 @@ import { executeStep, executePipeline } from "../executor/executor.js";
 import { executeLoop } from "../executor/loop.js";
 import { registerExecutor } from "../executor/registry.js";
 import { UsageTracker } from "../executor/usage-tracker.js";
+import { addToPiTotals } from "../executor/pi-totals.js";
 import { withDebugLogFile } from "../debug-logger.js";
+import extension from "../index.js";
 
 let passed = 0;
 let failed = 0;
@@ -187,6 +189,42 @@ console.log("\nexecutePipeline: grand total at the end of every pipeline, nested
   resetLog();
   await withDebugLogFile(logFile, () => executePipeline([{ id: "a", type: "counted" }] as any, "", path.join(dir, "p.json"), { isDebug: false }));
   assert(grandLines(logFile).length === 0, "no grand total without --debug");
+}
+
+console.log("\npi's totals: every request is added once");
+{
+  const added: any[] = [];
+  const pi: any = { appendUsage: (record: any) => { added.push(record); } };
+  const tracker = (api: any) => new UsageTracker(undefined, (r) => addToPiTotals(api, r));
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+
+  tracker(pi).child().child().startStep(false).record(request({ longPrompt: 100 }));
+  assert(JSON.stringify(added) === JSON.stringify([{
+    kind: "pipeliner", provider: "pipeliner", model: "m",
+    usage: { input: 1, output: 5, cacheRead: 2, cacheWrite: 7, cacheWrite1h: 4, totalTokens: 15, cost: zero },
+  }]), `request without cost and provider, from a nested pipeline: ${JSON.stringify(added)}`);
+
+  added.length = 0;
+  tracker(pi).startStep(false).record(request({ model: "router/org/m", cost: { total: 0.25 } }));
+  assert(added[0].provider === "router" && added[0].model === "org/m", "provider is the text before the first slash");
+  assert(JSON.stringify(added[0].usage.cost) === JSON.stringify({ ...zero, total: 0.25 }), "cost of a step type that knows only the total");
+
+  for (const [name, api] of [["pi without appendUsage", {}], ["pi that refuses the call after a session change", { appendUsage() { throw new Error("stale"); } }]] as const) {
+    const refused = tracker(api);
+    const result: any = await executePipeline([{ id: "a", type: "counted" }] as any, "", path.join(dir, "p.json"), { usage: refused });
+    assert(!result.failed && refused.report().includes("output=10"), `${name}: pipeline succeeds, report complete`);
+  }
+
+  added.length = 0;
+  const cost = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 };
+  const message = { role: "assistant", provider: "openai", model: "gpt", stopReason: "stop", usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, cost } };
+  (globalThis as any).__piMock = { replies: ["done"], events: [[{ type: "message_end", message }]] };
+  fs.mkdirSync(path.join(dir, ".pi", "pipelines"));
+  fs.writeFileSync(path.join(dir, ".pi", "pipelines", "totals.json"), JSON.stringify([{ id: "p", type: "prompt", path: "hello.md" }]));
+  let handler: any;
+  extension({ ...pi, on() {}, registerCommand: (_name: string, cmd: any) => { handler = cmd.handler; } } as any);
+  await handler("totals", { ui: { notify() {}, setWidget() {}, setWorkingMessage() {} }, cwd: dir, isProjectTrusted: () => true });
+  assert(added.length === 1 && added[0].provider === "openai" && JSON.stringify(added[0].usage.cost) === JSON.stringify(cost), "/pipe with a prompt step: the cost pi calculated");
 }
 
 delete (globalThis as any).__piMock;

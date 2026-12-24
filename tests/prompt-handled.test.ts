@@ -86,6 +86,16 @@ console.log("\nmodel run started by the extension: answer used");
 await checkAnswers("run started at once", 1, { replies: ["done"], onHandled: (start: () => void) => start() });
 await checkAnswers("run started later", 1, { replies: ["done"], onHandled: (start: () => void) => realSetTimeout(start, 600) });
 await checkAnswers("run started again after a compaction", 2, { replies: ["", "done"], events: [compaction], onHandled: (start: () => void) => realSetTimeout(start, 600) });
+await checkAnswers("run continued by an extension before it settles", 1, {
+  replies: ["do"],
+  onHandled: (start: () => void) => start(),
+  beforeSettle: async (emit: (event: any) => void) => {
+    await new Promise((resolve) => realSetTimeout(resolve, 600));
+    emit({ type: "agent_start" });
+    emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "ne" } });
+    emit({ type: "agent_end" });
+  },
+});
 
 console.log("\nprompt not handled: sent to the model");
 

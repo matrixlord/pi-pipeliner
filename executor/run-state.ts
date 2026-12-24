@@ -1,9 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
+import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
 import type { PipelineStep, VariableValue } from "../pipeline/types.js";
 
 function statePath(pipelinePath: string): string {
-  return path.join(process.cwd(), ".pi", "state", `${path.basename(pipelinePath, ".json")}.json`);
+  return path.join(process.cwd(), CONFIG_DIR_NAME, "state", `${path.basename(pipelinePath, ".json")}.json`);
 }
 
 function keptKeys(steps: PipelineStep[], scope: string = ""): string[] {

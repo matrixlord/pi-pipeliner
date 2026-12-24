@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import { dirname, isAbsolute } from "path";
 import { fileURLToPath } from "url";
+import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
 
 const EXTENSION_BASE_PATH = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -74,11 +75,11 @@ export function resolvePromptPath(path: string, basePath: string): string {
   const pipelineDir = basePath.split("/").slice(0, -1).join("/");
 
   // 1. {project-root}/.pi/prompts/<file>.md
-  const projectPromptsPath = `${process.cwd()}/.pi/prompts/${path}`;
+  const projectPromptsPath = `${process.cwd()}/${CONFIG_DIR_NAME}/prompts/${path}`;
   if (fs.existsSync(projectPromptsPath)) return projectPromptsPath;
 
   // 2. ~/.pi/prompts/<file>.md
-  const homePromptsPath = `${os.homedir()}/.pi/prompts/${path}`;
+  const homePromptsPath = `${os.homedir()}/${CONFIG_DIR_NAME}/prompts/${path}`;
   if (fs.existsSync(homePromptsPath)) return homePromptsPath;
 
   // 3. {extension-folder}/prompts/<file>.md: fixed static path from extension location
@@ -92,10 +93,10 @@ export function resolveScriptPath(path: string, basePath: string): string {
   if (isAbsolute(path)) {
     return path;
   }
-  const projectScriptsPath = `${process.cwd()}/.pi/scripts/${path}`;
+  const projectScriptsPath = `${process.cwd()}/${CONFIG_DIR_NAME}/scripts/${path}`;
   if (fs.existsSync(projectScriptsPath)) return projectScriptsPath;
 
-  const homeScriptsPath = `${os.homedir()}/.pi/scripts/${path}`;
+  const homeScriptsPath = `${os.homedir()}/${CONFIG_DIR_NAME}/scripts/${path}`;
   if (fs.existsSync(homeScriptsPath)) return homeScriptsPath;
 
   // Fixed static path from extension location

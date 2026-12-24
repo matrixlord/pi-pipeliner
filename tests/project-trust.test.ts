@@ -33,9 +33,10 @@ interface Case {
   later?: boolean;
   saved?: boolean;
   fallback?: string;
+  approve?: boolean;
 }
 
-async function run({ folders = [], dir = path.join(home, "project"), session = dir, startSession = session, homeEnv = home, trusted = true, atStart = false, later = atStart, saved, fallback }: Case) {
+async function run({ folders = [], dir = path.join(home, "project"), session = dir, startSession = session, homeEnv = home, trusted = true, atStart = false, later = atStart, saved, fallback, approve }: Case) {
   fs.mkdirSync(dir, { recursive: true });
   for (const folder of folders) fs.mkdirSync(path.join(dir, ".pi", folder), { recursive: true });
   const marker = path.join(home, "ran");
@@ -57,11 +58,11 @@ async function run({ folders = [], dir = path.join(home, "project"), session = d
       registerCommand: (_name: string, cmd: any) => { handler = cmd.handler; },
     } as any);
     delete (globalThis as any)[Symbol.for("pipeliner.trustAskedAtStart")];
-    (globalThis as any).__piTrust = { dir, asked: atStart, saved, fallback };
+    (globalThis as any).__piTrust = { dir, asked: atStart, saved, fallback, approve };
     load(startSession);
     (globalThis as any).__piTrust.asked = later;
     load(session);
-    const result = await handler("mine", { ui, cwd: session, isIdle: () => true, isProjectTrusted: () => trusted });
+    const result = await handler("mine", { ui, hasUI: true, cwd: session, isIdle: () => true, isProjectTrusted: () => trusted });
     return { ran: result.success === true, codeRan: fs.existsSync(marker), messages: messages.join("\n") };
   } finally {
     process.chdir(cwd);
@@ -98,6 +99,10 @@ try {
   assert((await run({ folders: ["pipelines"], saved: true })).ran, "saved trust: runs");
   assert((await run({ folders: ["pipelines"], fallback: "always" })).ran, "defaultProjectTrust always: runs");
   assert(!(await run({ folders: ["pipelines"], saved: false, fallback: "always" })).ran, "saved decline wins over the default");
+  assert((await run({ folders: ["pipelines"], approve: true })).ran, "--approve: runs");
+  assert((await run({ folders: ["pipelines"], approve: true, saved: false })).ran, "--approve wins over a saved decline");
+  assert(!(await run({ folders: ["pipelines"], approve: false })).ran, "--no-approve: nothing runs");
+  assert(!(await run({ folders: ["npm"], session: home, approve: true })).codeRan, "--approve with a session of another folder: no project code runs");
   assert((await run({})).ran, "project without files that need trust: runs");
   assert((await run({ dir: home, trusted: false, atStart: true })).ran, "home folder: runs");
   assert((await run({ dir: home, trusted: false, atStart: true, homeEnv: link })).ran, "home folder through a symlink: runs");

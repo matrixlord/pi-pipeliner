@@ -1,7 +1,7 @@
 import type { PromptStep, VariableValue } from "../pipeline/types.js";
 import { extractVariables, resolvePromptPath } from "../pipeline/helpers.js";
 import * as fs from "fs";
-import { spawn } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { debugLog } from "../debug-logger.js";
@@ -20,6 +20,14 @@ const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a r
 const HANDLED_ERROR = "a pi extension handled the prompt, the model was not called";
 const MAX_START_WAIT_MS = 10_000;
 const MAX_WAIT_MS = 2 * 60 * 60 * 1000;
+
+const liveValidators = new Set<ChildProcess>();
+
+// Not session_shutdown: a pipeline keeps running after /reload, and the reloaded
+// extension does not know the validators that the old one started.
+process.on("exit", () => {
+  for (const proc of liveValidators) proc.kill();
+});
 
 export type AssembledPrompt =
   | { escaped: true; output: string; variableResolutions: []; inputResolutions: Array<{ original: string; resolved: string }>; promptUsed: string; timestamp: number }
@@ -227,10 +235,9 @@ export async function executePrompt(
       session.settingsManager.applyOverrides({ retry: { enabled: false } });
 
       // Idle tracking: resolve idlePromise only after the session is fully quiet:
-      // no agent run in flight AND no compaction in flight, confirmed for 300 ms.
-      // The 300 ms window handles the race where compaction_start fires in a microtask
-      // immediately after agent_end (before any macrotask). Without the window, we
-      // would falsely declare idle and dispose the session mid-compaction.
+      // the run has settled (agent_settled: no compaction, queued message or continuation follows)
+      // AND no compaction is in flight, confirmed for 300 ms.
+      // The 300 ms window lets a run that an extension requests from agent_settled start.
       // A prompt handled by an extension command or input handler may start no agent run,
       // or start one a little later: until agent_start the window is MAX_START_WAIT_MS.
       let isAgentRunning = false;
@@ -275,7 +282,7 @@ export async function executePrompt(
           isAgentRunning = true;
           agentStarted = true;
           if (idleTimer) { clearTimeout(idleTimer); idleTimer = undefined; }
-        } else if (event.type === "agent_end") {
+        } else if (event.type === "agent_settled") {
           isAgentRunning = false;
           confirmIdle();
         } else if (event.type === "compaction_start") {
@@ -290,8 +297,7 @@ export async function executePrompt(
           if (!event.aborted && !event.errorMessage && event.result != null) {
             successfulCompaction = true;
           }
-          // If willRetry=true, agent.continue() fires in ~100 ms → agent_start cancels this.
-          // If willRetry=false, the 300 ms timer resolves idle (whether failed or threshold success).
+          // Compaction inside a run: agent_settled still follows and confirms idle.
           confirmIdle();
         }
 
@@ -352,8 +358,8 @@ export async function executePrompt(
 
       // Send prompt and wait for completion (proper SDK method)
       // Wait for the full cycle: prompt → (overflow → compact → continue)* → idle.
-      // session.prompt() resolves as soon as the first agent run ends, which is BEFORE
-      // compaction runs (compaction fires in a microtask queued inside _processAgentEvent).
+      // session.prompt() waits for the whole run, but not for a run that an extension
+      // command starts: only agent_settled marks the end of that one.
       await sendPrompt(userPrompt);
 
       if (toolLoopDetected) {
@@ -649,6 +655,7 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     let stdout = "";
     let stderr = "";
     const proc = spawn("bash", [scriptPath], { cwd: process.cwd() });
+    liveValidators.add(proc);
     const stopAboveLimit = () => {
       if (stdout.length + stderr.length <= MAX_VALIDATOR_OUTPUT) return;
       proc.kill();
@@ -659,6 +666,7 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     proc.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; stopAboveLimit(); });
     proc.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; stopAboveLimit(); });
     proc.on("close", (code: number | null) => {
+      liveValidators.delete(proc);
       const exitCode = code ?? 1;
       resolve({ exitCode, stdout: (stdout + stderr).trim() || (exitCode === 0 ? "" : REJECTED_WITHOUT_TEXT) });
     });

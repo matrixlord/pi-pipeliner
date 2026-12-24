@@ -191,7 +191,7 @@ The project folder is the one you started pi in. When both folders have the file
 
 The `path` of a prompt can also be an absolute path, or a file in the folder of the pipeline file. That folder is searched last.
 
-Pipelines run only in projects you trust, because a project's files can run code. If pi has not asked you yet, `/pipe` tells you to run `/trust` and restart pi.
+Pipelines run only in projects you trust, because a project's files can run code. If pi has not asked you yet, `/pipe` tells you to run `/trust` and restart pi. To trust the project for one run only, start pi with `--approve`.
 
 A pipeline is a JSON array with at least one step. Before anything runs, the pipeline is checked: fields, prompt files, scripts and references to other steps. If something is wrong, you get the errors and no step runs.
 
@@ -233,6 +233,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 - When a command or another part of a pi extension handles the prompt, for example because it starts with `/deploy`, and the model does not start within 10 seconds, the step fails without a retry. What a validator prints never runs a command
 - When the validator rejects 10 answers, the pipeline stops, also inside a loop. An empty answer counts as rejected without running the script, and the last rejection is sent again
 - A validator that prints more than 50 million characters is stopped and the answer is rejected. The model is only told that the script printed too much text
+- When you quit pi, a running validator is stopped. Programs that it started can keep running
 
 ### Loop step
 
@@ -327,9 +328,11 @@ With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pi
 
 While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. It starts with a warning for each answer of a `prompt` step, and each loop summary of the type `prompt`, that the model's output limit cut off. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them, but always the failed ones. For a loop with `input`, the report also shows the start of the input of each round.
 
+With `pi -p` and `--mode json` there is no interface: messages and the report go to stderr, without the running steps. The exit code is `1` when a pipeline fails or cannot start.
+
 Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload`) does not stop the pipeline. The report appears in the session you are in when it ends.
 
-`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Every run has its own file, also when several run at the same time. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. When the folder cannot be written, the log is added to `~/.pi/agent/pipeliner-debug.log` instead. The lines of an `async` step are written together when it finishes.
+`--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Every run has its own file, also when several run at the same time. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. When the folder cannot be written, the log is added to `pipeliner-debug.log` in pi's agent folder, normally `~/.pi/agent`, instead. The lines of an `async` step are written together when it finishes.
 
 Logs and [saved outputs](#keep-outputs-after-a-failure) can contain your prompts, the models' answers and file contents. To keep them out of git, add these lines to the `.gitignore` in the root of the repository:
 
@@ -349,12 +352,13 @@ Token usage per model:
 - Retries, validator rounds and summaries are included
 - `[prompts over N tokens]` marks requests above the length from which the model costs more
 - `(incomplete: <reason>)` means that some requests ended without final counts, or that their prompt length is unknown
+- Tokens and cost also count in pi's footer and `/session` (pi 1.8.0 or newer), except after you start, switch or reload a session while the pipeline runs
 
 ## Create an extension
 
 An extension adds one step type. This one adds `shout`, which outputs its text in capitals.
 
-`~/.pi/extensions/pipeliner-shout/index.ts`
+`~/.pi/agent/extensions/pipeliner-shout/index.ts`
 ```ts
 export const executor = {
   type: "shout",
@@ -384,19 +388,27 @@ Use it in a pipeline:
 { "id": "loud", "type": "shout", "text": "{plan:output}" }
 ```
 
-Keep the empty default export: pi also loads the extensions in a project's `.pi/extensions/`, and reports an error without it.
+Keep the empty default export: pi also loads this file as an extension, and reports an error without it.
+
+If a step starts a process, stop it in a `process.on("exit", ...)` handler at the top level of your file, not in pi's `session_shutdown` event:
+- pi also sends `session_shutdown` on `/new`, `/resume`, `/fork` and `/reload`, and a pipeline keeps running then
+- Pipeliner loads your file itself and never calls the default export, so a handler registered there usually does not know the processes of your steps
 
 ### Where to put it
 
 | Location | Available in |
 |----------|--------------|
-| `~/.pi/extensions/pipeliner-<name>/` | all projects |
+| `~/.pi/agent/extensions/pipeliner-<name>/` | all projects |
 | `<project>/.pi/extensions/pipeliner-<name>/` | that project |
-| npm package `pi-pipeliner-<name>`, installed with `pi install` | all projects, or one with `pi install -l` |
+| Package `pi-pipeliner-<name>` from npm, git or a local folder, installed with `pi install` | all projects, or one with `pi install -l` |
 
-- The folder needs an `index.ts`, `index.js` or `index.mjs` that exports `executor`
-- New folders are found on the next `/pipe`. After you edit a file, restart pi
-- When two extensions add the same type, the project's wins over the global one, and a folder over an npm package. All win over a built-in type
+- The folder or package needs an `index.ts`, `index.js` or `index.mjs` that exports `executor`. Without one, the files listed under `pi.extensions` in its `package.json` are used
+- A package from git must also list its index file under `pi.extensions` in its `package.json`. Otherwise it is not found
+- `~/.pi/extensions/pipeliner-<name>/` also works, but only with an index file. pi itself does not load extensions from there
+- Extensions that are disabled in pi's settings are left out. An npm package, or a folder with an `index.mjs`, cannot be disabled without `pi.extensions` in its `package.json`: remove it instead
+- Extensions given with `pi -e` are not found. To test one, put it in the project's `.pi/extensions/` or run `pi install ./<folder>`
+- New folders are found on the next `/pipe`. After you edit a `.ts` file, run `/reload`. After you edit a `.js` or `.mjs` file, restart pi
+- When two extensions add the same type, the project's wins over the global one, a folder over a package, and `~/.pi/extensions/` over `~/.pi/agent/extensions/`. All win over a built-in type
 - An extension that cannot be loaded is skipped with a warning
 - Import your own files with their real extension: `./run.ts`
 
@@ -488,7 +500,7 @@ You can add more fields for your `report`.
 
 ### Count tokens
 
-- `usage.record({ session, model, input, cacheRead, cacheWrite5m, cacheWrite1h, output, longPrompt })`: call it once per model request. `input` excludes cached tokens and cache writes. `longPrompt` is optional: the prompt length above which the model costs more, if the request passed it
+- `usage.record({ session, model, input, cacheRead, cacheWrite5m, cacheWrite1h, output, longPrompt, cost })`: call it once per model request. `input` excludes cached tokens and cache writes. `longPrompt` is optional: the prompt length above which the model costs more, if the request passed it. `cost` is optional: `{ total }` in dollars, for pi's own totals. Left out, it counts as `0`
 - `usage.incomplete(session, model, reason)`: marks the counts as incomplete
 
 ### Write loop summaries

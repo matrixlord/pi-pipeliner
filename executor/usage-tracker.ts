@@ -12,6 +12,7 @@ export interface RequestUsage extends TokenCounts {
   session: string;
   model: string;
   longPrompt?: number;
+  cost?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; total: number };
 }
 
 export interface StepUsage {
@@ -51,9 +52,11 @@ function lines(totals: Totals): string[] {
 export class UsageTracker {
   private totals: Totals = new Map();
   private parent?: UsageTracker;
+  private onRecord?: (request: RequestUsage) => void;
 
-  constructor(parent?: UsageTracker) {
+  constructor(parent?: UsageTracker, onRecord?: (request: RequestUsage) => void) {
     this.parent = parent;
+    this.onRecord = onRecord ?? parent?.onRecord;
   }
 
   child(): UsageTracker {
@@ -73,6 +76,7 @@ export class UsageTracker {
         for (const total of targets(request.session, model)) {
           for (const [key] of COUNTS) total[key] += request[key];
         }
+        this.onRecord?.(request);
       },
       incomplete: (session, model, reason) => {
         for (const total of targets(session, model)) total.reasons.add(reason);

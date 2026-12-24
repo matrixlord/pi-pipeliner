@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
+import { CONFIG_DIR_NAME } from "@earendil-works/pi-coding-agent";
 
 const EXTENSION_BASE_PATH = dirname(fileURLToPath(import.meta.url));
 
@@ -14,10 +15,10 @@ export function findPipelineFile(pipelineName: string, baseDir: string): {
 
   // Search locations in order:
   // 1. {project-root}/.pi/pipelines/
-  const projectPipelinePath = `${baseDir}/.pi/pipelines/${pipelineFilename}`;
+  const projectPipelinePath = `${baseDir}/${CONFIG_DIR_NAME}/pipelines/${pipelineFilename}`;
 
   // 2. ~/.pi/pipelines/
-  const homePipelinePath = `${os.homedir()}/.pi/pipelines/${pipelineFilename}`;
+  const homePipelinePath = `${os.homedir()}/${CONFIG_DIR_NAME}/pipelines/${pipelineFilename}`;
 
   // 3. {extension-folder}/pipelines/ (fallback)
   const extensionPipelinePath = `${EXTENSION_BASE_PATH}/pipelines/${pipelineFilename}`;
@@ -47,7 +48,7 @@ export function findPipelineFile(pipelineName: string, baseDir: string): {
     };
   }
   
-  throw new Error(`Pipeline file not found: ${pipelineName}.json (checked {cwd}/.pi/pipelines/, ~/.pi/pipelines/, {extension}/pipelines/)`);
+  throw new Error(`Pipeline file not found: ${pipelineName}.json (checked {cwd}/${CONFIG_DIR_NAME}/pipelines/, ~/${CONFIG_DIR_NAME}/pipelines/, {extension}/pipelines/)`);
 }
 
 export function formatDuration(ms: number): string {

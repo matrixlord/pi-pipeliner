@@ -129,7 +129,7 @@ console.log("\ndefaultPluginLocations");
   assert(loc.local === "/proj/.pi/extensions", "local is {cwd}/.pi/extensions");
   assert(loc.global === `${process.env.HOME}/.pi/extensions`, "global is ~/.pi/extensions");
   assert(loc.localNpm === "/proj/.pi/npm/node_modules", "local npm is {cwd}/.pi/npm/node_modules");
-  assert(loc.globalNpm === "/tmp/npm/node_modules", "global npm is {agent dir}/npm/node_modules");
+  assert(loc.globalNpm === `${process.env.HOME}/.pi/agent/npm/node_modules`, "global npm is {agent dir}/npm/node_modules");
 }
 
 console.log("\nisValidExecutor");

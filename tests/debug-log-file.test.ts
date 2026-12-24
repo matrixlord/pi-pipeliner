@@ -108,6 +108,12 @@ console.log("\nunusable log folder: the log goes to the home folder");
     fs.rmSync(logs, { recursive: true });
     fs.writeFileSync(logs, "");
     assert(start("plain file") === homeLog && read(homeLog).includes("plain file"), "folder is a file");
+    const agentDir = process.env.PI_CODING_AGENT_DIR = path.join(root, "agent2");
+    try {
+      assert(start("moved agent folder") === path.join(agentDir, "pipeliner-debug.log") && !read(homeLog).includes("moved agent folder"), "agent folder was moved with PI_CODING_AGENT_DIR");
+    } finally {
+      delete process.env.PI_CODING_AGENT_DIR;
+    }
     fs.rmSync(logs);
 
     fs.chmodSync(path.dirname(logs), 0o555);

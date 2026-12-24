@@ -19,6 +19,7 @@ export function trackSessionUsage(session: any, stepUsage: StepUsage): void {
       cacheWrite1h,
       output: usage.output,
       longPrompt: above,
+      cost: usage.cost,
     });
     return above;
   };
