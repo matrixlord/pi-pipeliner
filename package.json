@@ -1,6 +1,6 @@
 {
   "name": "pi-pipeliner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Multi-step, multi-agent pipeline runner extension for the pi coding agent",
   "type": "module",
   "license": "MIT",
