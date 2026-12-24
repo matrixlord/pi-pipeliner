@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { register } from "node:module";
+import { fileURLToPath } from "url";
 
 let passed = 0;
 let failed = 0;
@@ -11,7 +12,7 @@ function assert(condition: boolean, message: string): void {
   } else { console.error(`  FAIL: ${message}`); failed++; }
 }
 
-const source = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const source = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pipeliner-extension-folder-")));
 const extension = path.join(root, "my extension");
 const project = path.join(root, "project");

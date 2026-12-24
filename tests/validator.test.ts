@@ -8,6 +8,7 @@ import { parsePipeline, validatePipeline } from "../pipeline/parser.js";
 import * as fs from "fs";
 import * as path from "path";
 import { spawn } from "child_process";
+import { fileURLToPath } from "url";
 
 let passed = 0;
 let failed = 0;
@@ -293,7 +294,7 @@ function simulateValidatorLoop(responses: Array<{ passes: boolean }>): { passed:
 
 // ─── Validator script execution (async, wrapped to avoid top-level await) ─────
 
-const TEST_VALIDATOR = path.join(path.dirname(new URL(import.meta.url).pathname), "mocks", "test-validator.sh");
+const TEST_VALIDATOR = path.join(path.dirname(fileURLToPath(import.meta.url)), "mocks", "test-validator.sh");
 
 async function runScriptTests() {
   console.log("\nValidator script execution via stdin");
