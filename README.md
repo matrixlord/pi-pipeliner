@@ -17,6 +17,8 @@ You can also [create your own](#create-an-extension).
 
 ## Install
 
+Install [pi](https://pi.dev) first, then this extension:
+
 ```bash
 pi install npm:pi-pipeliner
 ```
