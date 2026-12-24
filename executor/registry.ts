@@ -69,6 +69,7 @@ export interface SummarySession {
   output: string;
   reply(message: string): Promise<string>;
   dispose(): void;
+  readonly cutOff?: boolean;
 }
 
 export interface StepExecutor {

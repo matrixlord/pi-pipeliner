@@ -146,6 +146,7 @@ export const loopExecutor: StepExecutor = {
       childrenResults: loopResult.childrenResults,
       timestamp: Date.now(),
       ...(loopResult.summary !== undefined ? { summary: loopResult.summary } : {}),
+      ...(loopResult.cutOffSummaries.length > 0 ? { cutOffSummaries: loopResult.cutOffSummaries } : {}),
       ...(loopResult.failed ? { failed: true, failReason: loopResult.failReason } : {}),
     };
   },

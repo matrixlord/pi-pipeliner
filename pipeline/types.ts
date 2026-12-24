@@ -87,6 +87,7 @@ export interface LoopIterationResult {
   failed?: boolean;
   failReason?: string;
   summary?: string;
+  cutOffSummaries?: number[];
 }
 
 export interface VariableResolution {
@@ -102,6 +103,7 @@ export interface PromptExecutionResult extends Omit<PromptCallResult, 'output'> 
   modelFailed?: boolean;
   modelError?: string;
   validatorFailed?: boolean;
+  cutOff?: boolean;
 }
 
 export interface LoopExecutionResult extends LoopIterationResult {

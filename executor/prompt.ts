@@ -10,8 +10,11 @@ import { trackSessionUsage } from "./session-usage.js";
 import type { StepUsage } from "./usage-tracker.js";
 
 const MAX_VALIDATOR_RETRIES = 10;
+const MAX_VALIDATOR_OUTPUT = 50_000_000;
+const VALIDATOR_STOPPED = "The validation script printed too much text and was stopped.";
 const REJECTED_WITHOUT_TEXT = "Your answer was rejected by a validation script. Correct it and answer again.";
 const MAX_LENGTH_CONTINUATIONS = 10;
+const MAX_COMPACTION_REPROMPTS = 10;
 const MAX_IDENTICAL_TOOL_CALLS = 10;
 const TOOL_LOOP_ERROR = `same tool call ${MAX_IDENTICAL_TOOL_CALLS} times in a row`;
 const HANDLED_ERROR = "a pi extension handled the prompt, the model was not called";
@@ -159,7 +162,7 @@ export async function executePrompt(
   debugCtx: any,
   model: Model<any> | undefined,
   usage: StepUsage
-): Promise<{ output?: string; modelFailed?: boolean; modelError?: string; validatorFailed?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
+): Promise<{ output?: string; modelFailed?: boolean; modelError?: string; validatorFailed?: boolean; cutOff?: boolean; promptUsed: string; variableResolutions: Array<{ original: string; resolved: string; variablesUsed: Array<{ id: string; type: string }> }>; selectedPrompt?: string; escaped?: true | { reason: string }; timestamp?: number }> {
   const isDebug = !!(debugCtx as any).isDebug;
 
   const assembled = assemblePrompt(step, basePath, variables, isDebug, { injectTools: true });
@@ -180,6 +183,7 @@ export async function executePrompt(
 
   const maxRetries = step.retry ?? 3;
   let output = "";
+  let cutOff = false;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
@@ -373,22 +377,27 @@ export async function executePrompt(
       // compaction before producing output. Each iteration re-prompts and checks
       // again. The loop exits when output is produced OR when idle resolves without
       // a successful compaction (normal empty-output case → falls through to retry).
-      while (!output && successfulCompaction && !toolLoopDetected) {
+      // After MAX_COMPACTION_REPROMPTS the attempt has failed: no continuation either.
+      let compactionRepromptCount = 0;
+      while (!output && successfulCompaction && !toolLoopDetected && compactionRepromptCount < MAX_COMPACTION_REPROMPTS) {
+        compactionRepromptCount++;
         successfulCompaction = false;
         accumulatedText = "";
         if (isDebug) {
-          debugLog(`  [session] compaction_end: threshold compaction succeeded, re-prompting compacted session`);
+          debugLog(`  [session] compaction_end: threshold compaction succeeded, re-prompting compacted session (${compactionRepromptCount}/${MAX_COMPACTION_REPROMPTS})`);
         }
         await sendPrompt(userPrompt);
         output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
       }
+
+      const keepsCompacting = !output && successfulCompaction;
 
       // stopReason=length with no output: the model was cut off mid-response
       // (typically while generating a tool call), leaving accumulatedText empty.
       // Send a continuation to the same session instead of discarding it.
       // Counter resets per attempt: each new session gets its own budget of 10.
       let lengthContinuationCount = 0;
-      while (!output && lastStopReason === "length" && lengthContinuationCount < MAX_LENGTH_CONTINUATIONS) {
+      while (!output && !keepsCompacting && lastStopReason === "length" && lengthContinuationCount < MAX_LENGTH_CONTINUATIONS) {
         lengthContinuationCount++;
         lastStopReason = undefined;
         accumulatedText = "";
@@ -404,7 +413,7 @@ export async function executePrompt(
       // stopReason=stop with thinking-only output (Qwen3 reasoning_content, no text_delta):
       // The model produced non-text tokens then stopped without writing a response.
       // Send one continuation before falling through to retry: single attempt only.
-      if (!output && lastStopReason === "stop" && lastOutputTokens > 0) {
+      if (!output && !keepsCompacting && lastStopReason === "stop" && lastOutputTokens > 0) {
         accumulatedText = "";
         successfulCompaction = false;
         if (idleTimer) clearTimeout(idleTimer);
@@ -437,30 +446,36 @@ export async function executePrompt(
           debugLog(`  [validator] initial model response (${output.length} chars):\n${output}`);
         }
         let validatorPassed = false;
+        let rejection = "";
         for (let vAttempt = 0; vAttempt < MAX_VALIDATOR_RETRIES; vAttempt++) {
-          if (isDebug) {
-            debugLog(`  [validator] → ${validatorPath} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
-          }
-          const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output);
-          if (isDebug) {
-            debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`);
-          }
-          if (vExitCode === 0) {
-            if (isDebug) debugLog(`  [validator] passed`);
-            validatorPassed = true;
-            break;
+          if (output) {
+            if (isDebug) {
+              debugLog(`  [validator] → ${validatorPath} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
+            }
+            const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output);
+            if (isDebug) {
+              debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`);
+            }
+            if (vExitCode === 0) {
+              if (isDebug) debugLog(`  [validator] passed`);
+              validatorPassed = true;
+              break;
+            }
+            rejection = vStdout;
+          } else if (isDebug) {
+            debugLog(`  [validator] empty answer rejected (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
           }
           if (vAttempt === MAX_VALIDATOR_RETRIES - 1) break;
 
           // Continue the session: send validator output as next user message
           if (isDebug) {
-            debugLog(`  [validator] re-prompting session (${vStdout.length} chars)`);
+            debugLog(`  [validator] re-prompting session (${rejection.length} chars)`);
           }
           accumulatedText = "";
           successfulCompaction = false;
           lastToolCallKey = "";
           if (idleTimer) clearTimeout(idleTimer);
-          await sendPrompt(vStdout, { expandPromptTemplates: false });
+          await sendPrompt(rejection, { expandPromptTemplates: false });
           if (toolLoopDetected || lastStopReason === "error") break;
           output = accumulatedText.trim().replace(/\n{3,}/g, "\n\n");
           if (isDebug) {
@@ -484,12 +499,13 @@ export async function executePrompt(
           if (isDebug) {
             debugLog(`  [validator] exhausted after ${MAX_VALIDATOR_RETRIES} attempts, pipeline failing`);
           }
-          return { output, validatorFailed: true, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+          return { output, validatorFailed: true, cutOff: lastStopReason === "length", promptUsed, variableResolutions, selectedPrompt: resolvedPath };
         }
       } else {
         session.dispose();
       }
 
+      cutOff = lastStopReason === "length";
       break;
     } catch (err) {
       session?.dispose();
@@ -503,7 +519,7 @@ export async function executePrompt(
     }
   }
 
-  return { output, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
+  return { output, cutOff, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
 }
 
 export function readAgentsMd(): string {
@@ -633,8 +649,15 @@ export async function runValidatorScript(scriptPath: string, input: string): Pro
     let stdout = "";
     let stderr = "";
     const proc = spawn("bash", [scriptPath], { cwd: process.cwd() });
-    proc.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; });
-    proc.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; });
+    const stopAboveLimit = () => {
+      if (stdout.length + stderr.length <= MAX_VALIDATOR_OUTPUT) return;
+      proc.kill();
+      proc.stdout?.destroy();
+      proc.stderr?.destroy();
+      resolve({ exitCode: 1, stdout: VALIDATOR_STOPPED });
+    };
+    proc.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; stopAboveLimit(); });
+    proc.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; stopAboveLimit(); });
     proc.on("close", (code: number | null) => {
       const exitCode = code ?? 1;
       resolve({ exitCode, stdout: (stdout + stderr).trim() || (exitCode === 0 ? "" : REJECTED_WITHOUT_TEXT) });

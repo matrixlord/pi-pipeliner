@@ -95,6 +95,22 @@ console.log("\nanswer accepted after a rejection: loop continues");
   assert(result.steps[1].output === "end", "next step runs");
 }
 
+console.log("\nempty answer after a rejection: never accepted, asked again");
+
+{
+  const RUNS = path.join(process.cwd(), "runs.txt");
+  const NO_BAD = script("no-bad.sh", `echo run >> '${RUNS}'; if grep -q BAD; then echo "remove BAD"; exit 1; fi`);
+  const runs = () => fs.readFileSync(RUNS, "utf8").trim().split("\n").length;
+
+  const accepted = await run([check({ validator: NO_BAD }), after], ["BAD", "", "", "good", "end"]);
+  assert(!accepted.result.failed && accepted.result.steps[0].output === "good", `next answer with text is the output (${JSON.stringify(accepted.result.steps[0].output)})`);
+  assert(runs() === 2, `script not run on an empty answer (${runs()} runs)`);
+
+  const { result, repliesLeft, prompts } = await run([check({ validator: NO_BAD }), after], ["BAD", ...Array(9).fill(""), "good"]);
+  assert(result.failed === true && result.failReason === 'Step "check" output validation failed after 10 attempts', `only empty answers: pipeline fails (${result.failReason})`);
+  assert(repliesLeft === 1 && prompts.length === 10 && prompts.slice(1).every((p: string) => p === "remove BAD"), "empty answers count toward the 10, the rejection is sent again");
+}
+
 console.log("\nvalidator that prints nothing: the model is told about the rejection");
 
 {

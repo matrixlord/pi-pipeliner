@@ -57,6 +57,32 @@ console.log("\nValidator that prints nothing");
   assert(await outputOf("exit 0") === "", "accepted: no text");
 }
 
+console.log("\nValidator that prints too much");
+
+{
+  const LIMIT = 50_000_000;
+  const STOPPED = "The validation script printed too much text and was stopped.";
+  const print = (count: number, fd = 1) => `head -c ${count} /dev/zero | tr '\\0' x >&${fd}\n`;
+
+  for (const [name, script] of [["stdout", "yes bad"], ["stderr", "yes bad >&2"], ["both", "yes bad & yes bad >&2"], ["stdout before a long wait", "yes bad | head -c 60000000; exec sleep 20"]]) {
+    const pidFile = path.join(dir, "pid");
+    const endless = await run(`echo $$ > '${pidFile}'\n${script}\nexit 0`);
+    assert(endless.exitCode === 1 && endless.stdout === STOPPED, `endless ${name}: stopped and rejected`);
+    const pid = Number(fs.readFileSync(pidFile, "utf8"));
+    let running = true;
+    for (let i = 0; i < 50 && running; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { process.kill(pid, 0); } catch { running = false; }
+    }
+    assert(!running, `endless ${name}: script no longer runs`);
+  }
+
+  const kept = await run(`${print(LIMIT - 10)}${print(10, 2)}exit 3`);
+  assert(kept.exitCode === 3 && kept.stdout.length === LIMIT, "text up to the limit kept, with the exit code");
+  const above = await run(`${print(LIMIT - 10)}${print(11, 2)}exit 0`);
+  assert(above.exitCode === 1 && above.stdout === STOPPED, "one character more, over both streams: rejected, also with exit 0");
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);

@@ -28,6 +28,15 @@ assert(result.success === false && result.error!.includes("effort must be one of
 result = parsePipeline(JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", effort: 42 }]));
 assert(result.success === false && result.error!.includes("effort must be one of"), "non-string effort value rejected");
 
+console.log("\nprompt step with model and effort");
+
+const withModel = (model: any, effort: any) => parsePipeline(JSON.stringify([{ id: "p1", type: "prompt", path: "test.md", model, effort }]));
+assert(withModel("x/y", "high").success === true, "valid model and effort accepted");
+result = withModel("x/y", "hgih");
+assert(result.success === false && result.error!.includes("effort must be one of"), "unknown effort rejected next to a valid model");
+result = withModel("y", "high");
+assert(result.success === false && result.error!.includes('model must be in "provider/model-id" form'), "invalid model rejected next to a valid effort");
+
 console.log("\nloop child prompt step effort field: parse-time validation");
 
 result = parsePipeline(JSON.stringify([{

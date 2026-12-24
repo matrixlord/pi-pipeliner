@@ -22,7 +22,7 @@ export async function executeLoop(
   executeChildStep: (step: PipelineStep, basePath: string, variables: VariableValue, debugCtx: any, parentScope: string, breadcrumb: string) => Promise<ExecutionStepResult>,
   childScope: string,
   parentBreadcrumb: string = ""
-): Promise<{ iterations: number; stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed"; childrenResults: Array<any>; failed?: boolean; failReason?: string; summary?: string }> {
+): Promise<{ iterations: number; stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed"; childrenResults: Array<any>; failed?: boolean; failReason?: string; summary?: string; cutOffSummaries: number[] }> {
   const isDebug = !!(debugCtx?.isDebug);
 
   let iteration = 0;
@@ -58,6 +58,7 @@ export async function executeLoop(
   }
 
   let currentSummary: string | undefined;
+  const cutOffSummaries: number[] = [];
   const allChildrenResults: Array<any> = [];
   const escapeIds = new Set(Object.keys(outputEscapeCondition ?? {}));
   let runFirst = new Set<string>();
@@ -122,6 +123,7 @@ export async function executeLoop(
         stoppedBecause: "input_escape_condition_met",
         childrenResults: allChildrenResults,
         summary: currentSummary,
+        cutOffSummaries,
       };
     }
 
@@ -247,6 +249,7 @@ export async function executeLoop(
         failed: true,
         failReason: failure.reason,
         summary: currentSummary,
+        cutOffSummaries,
       };
     }
 
@@ -281,11 +284,12 @@ export async function executeLoop(
       const newSummary = await callSummaryModel(summaryPromptText, summaryConfig!, summaryType, debugCtx, loop.id, iteration, childScope, isDebug).finally(hideSummarizer);
 
       if (newSummary !== null) {
-        currentSummary = addSummaryHeader(newSummary, iteration);
+        currentSummary = addSummaryHeader(newSummary.text, iteration);
+        if (newSummary.cutOff) cutOffSummaries.push(iteration);
         parentVariables[`${childScope}:output`] = currentSummary;
 
         if (isDebug) {
-          debugLog(`  model response (${newSummary.length} chars): ${newSummary}`);
+          debugLog(`  model response (${newSummary.text.length} chars): ${newSummary.text}`);
           debugLog(`  stored at key: ${childScope}:output`);
         }
       } else {
@@ -307,6 +311,7 @@ export async function executeLoop(
         stoppedBecause: "output_escape_condition_met",
         childrenResults: allChildrenResults,
         summary: currentSummary,
+        cutOffSummaries,
       };
     }
   }
@@ -325,6 +330,7 @@ export async function executeLoop(
     stoppedBecause: "max_iterations_reached",
     childrenResults: allChildrenResults,
     summary: currentSummary,
+    cutOffSummaries,
     failed: true,
     failReason,
   };
@@ -339,7 +345,7 @@ async function callSummaryModel(
   iteration: number,
   childScope: string,
   isDebug: boolean
-): Promise<string | null> {
+): Promise<{ text: string; cutOff: boolean } | null> {
   const maxRetries = 2;
   const executor = getExecutor(type);
 
@@ -366,7 +372,7 @@ async function callSummaryModel(
         if (attempt > 0 && isDebug) {
           debugLog(`Summary model succeeded on retry ${attempt}/${maxRetries} for loop "${loopId}" iteration ${iteration}`);
         }
-        return result;
+        return { text: result, cutOff: !!session.cutOff };
       }
     } catch (err) {
       if (isDebug) {

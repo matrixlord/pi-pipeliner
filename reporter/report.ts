@@ -5,6 +5,7 @@ import type {
 } from "../pipeline/types.js";
 import { getExecutor } from "../executor/registry.js";
 import { formatDuration } from "../utils.js";
+import { cutOffWarnings } from "./warnings.js";
 
 const hasFailed = (result: any): boolean => !!(result.modelFailed || result.validatorFailed || result.failed);
 
@@ -19,6 +20,9 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
     lines.push(`Failure reason: ${result.failReason || "unknown"}`);
     lines.push("");
   }
+
+  const warnings = cutOffWarnings(result.steps);
+  if (warnings.length > 0) lines.push("Warnings:", ...warnings, "");
 
   lines.push(`Pipeline file: ${pipelineInfo?.path || result.pipelinePath}`);
   lines.push(`Full path: ${pipelineInfo?.fullPath || result.pipelinePath}`);

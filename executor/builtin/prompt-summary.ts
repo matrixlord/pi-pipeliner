@@ -38,11 +38,13 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
   session.settingsManager.applyOverrides({ retry: { enabled: false } });
 
   let text = "";
+  let lastStopReason: string | undefined;
   session.subscribe((event: any) => {
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       text += event.assistantMessageEvent.delta;
     } else if (event.type === "message_end" && event.message?.role === "assistant") {
-      if (event.message.stopReason === "error") text = "";
+      lastStopReason = event.message.stopReason;
+      if (lastStopReason === "error") text = "";
       if (ctx.isDebug && event.message.errorMessage) {
         debugLog(`Summary model error for loop "${ctx.loopId}" iteration ${ctx.iteration}: ${event.message.errorMessage}`);
       }
@@ -59,7 +61,7 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
 
   try {
     const output = await send(`tool: No tools allowed\n\n${prompt.trim()}`);
-    return { output, reply: send, dispose: () => session.dispose() };
+    return { output, reply: send, dispose: () => session.dispose(), get cutOff() { return lastStopReason === "length"; } };
   } catch (err) {
     session.dispose();
     throw err;

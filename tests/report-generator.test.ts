@@ -252,5 +252,15 @@ for (const [name, result, status] of [
 assert(plugin({}).includes("own Step: x\n  Timestamp: "), "successful plugin step not marked");
 assert(plugin({ escaped: true }).includes("own Step (SKIPPED): x\n  Timestamp: "), "skipped plugin step marked only as skipped");
 
+const CUT = "was cut off by the model's output limit";
+const warningsOf = (steps: any[]) => generateReport({ pipelinePath: "/test/cut.json", steps, totalDurationMs: 1, startTime: Date.now(), endTime: Date.now() } as any).split("\n").filter((line) => line.includes(CUT)).map((line) => line.trim());
+const loopStep = (stepId: string, childrenResults: any[], overrides: any = {}) => ({ ...loopResult, stepId, childrenResults, ...overrides });
+assert(warningsOf([{ ...promptResult, cutOff: true }]).join() === `- p1: the answer ${CUT}`, "cut off answer: warning");
+assert(!report1.includes("Warnings:") && warningsOf([{ ...promptResult, cutOff: false }, { stepId: "x", stepType: "own", steps: 5, childrenResults: null, timestamp: Date.now() }]).length === 0, "nothing cut off: no warning");
+assert(warningsOf([loopStep("l", [...good(30), child("dev", { cutOff: true })])]).join() === `- l -> Iter 1: dev: the answer ${CUT}`, "loop step that the list leaves out: warning");
+assert(warningsOf([loopStep("outer", [loopStep("iteration_2.inner", [child("dev", { cutOff: true })], { cutOffSummaries: [1, 3] })])]).join("|") ===
+  [`- outer -> Iter 2: inner: the summary of iteration 1 ${CUT}`, `- outer -> Iter 2: inner: the summary of iteration 3 ${CUT}`, `- outer -> Iter 2: inner -> Iter 1: dev: the answer ${CUT}`].join("|"), "nested loop: warnings with the path");
+assert(warningsOf([{ stepId: "sub", stepType: "own", steps: [{ ...promptResult, cutOff: true }], timestamp: Date.now() }]).join() === `- sub -> p1: the answer ${CUT}`, "step of an inner pipeline: warning");
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

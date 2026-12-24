@@ -38,7 +38,10 @@ export const promptExecutor: StepExecutor = {
     if ("validator" in step && (typeof step.validator !== "string" || !step.validator.trim())) {
       return `${p}: validator must be a non-empty string`;
     }
-    if ("model" in step) return validateModelField(step.model, step.id, ctx.loopId);
+    if ("model" in step) {
+      const err = validateModelField(step.model, step.id, ctx.loopId);
+      if (err) return err;
+    }
     if ("effort" in step && !THINKING_LEVELS.includes(step.effort)) {
       return `${p}: effort must be one of ${THINKING_LEVELS.join(", ")}`;
     }
@@ -164,6 +167,7 @@ export const promptExecutor: StepExecutor = {
         stepId: step.id,
         output: result.output || "",
         validatorFailed: true,
+        cutOff: result.cutOff,
         escaped: undefined as any,
         promptUsed: result.promptUsed || "",
         variableResolutions: [],
@@ -183,6 +187,7 @@ export const promptExecutor: StepExecutor = {
     return {
       stepId: step.id,
       output: result.output || "",
+      cutOff: result.cutOff,
       escaped: undefined as any,
       promptUsed: result.promptUsed || "",
       variableResolutions: [],

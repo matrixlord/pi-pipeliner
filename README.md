@@ -225,9 +225,12 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 - Unknown names in `tools` are ignored
 - The step's output is the model's text after its last tool call
 - An attempt that makes the same tool call 10 times in a row is stopped and counts as failed
+- When pi compacts the context before the model has answered, the prompt is sent again, up to 10 times in a row. After that the attempt counts as failed
+- When the model's output limit cuts an answer off, the text is used and the [report](#report-and-log) shows a warning
 - When a model error cuts an answer off, its text is not used and the attempt counts as failed, also when it answers the validator
 - When a command or another part of a pi extension handles the prompt, for example because it starts with `/deploy`, and the model does not start within 10 seconds, the step fails without a retry. What a validator prints never runs a command
-- When the validator rejects 10 answers, the pipeline stops, also inside a loop
+- When the validator rejects 10 answers, the pipeline stops, also inside a loop. An empty answer counts as rejected without running the script, and the last rejection is sent again
+- A validator that prints more than 50 million characters is stopped and the answer is rejected. The model is only told that the script printed too much text
 
 ### Loop step
 
@@ -320,7 +323,7 @@ With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pi
 
 ### Report and log
 
-While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them, but always the failed ones. For a loop with `input`, the report also shows the start of the input of each round.
+While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. It starts with a warning for each answer of a `prompt` step, and each loop summary of the type `prompt`, that the model's output limit cut off. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them, but always the failed ones. For a loop with `input`, the report also shows the start of the input of each round.
 
 Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload`) does not stop the pipeline. The report appears in the session you are in when it ends.
 
@@ -461,7 +464,7 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
 | `assemblePrompt(step, basePath, variables, isDebug, { injectTools })` | `{ promptUsed, systemPrompt, userPrompt, resolvedPath }` built from `path`, `append` and `prepend`. `promptUsed` is the complete text. When the step must be skipped, the object has `escaped: true` instead: add `stepId` and return it |
 | `findPromptFile(name, basePath)` | Path of a prompt file |
 | `injectToolsContext(text, tools)` | Prompt text with a `tools:` line in its frontmatter |
-| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash. When a rejecting script prints nothing, `stdout` is a standard message for the model |
+| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash, or when the script is stopped because it printed more than 50 million characters. When a rejecting script prints nothing, `stdout` is a standard message for the model |
 | `skillsPrompt(cwd)` | Text that lists the available pi skills |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |
