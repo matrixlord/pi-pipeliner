@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parsePipeline, validatePipeline } from "./pipeline/parser.js";
 import { executePipeline } from "./executor/executor.js";
+import { readCliKeys } from "./executor/builtin/model.js";
 import { UsageTracker } from "./executor/usage-tracker.js";
 import { RunningSteps } from "./executor/running-steps.js";
 import { generateReport } from "./reporter/report.js";
@@ -119,6 +120,7 @@ export default function (pi: ExtensionAPI) {
         hasUI: true,
         model: ctx.model,
         modelRegistry: ctx.modelRegistry,
+        cliKeys: await readCliKeys(ctx.modelRegistry),
         pipelinePath: foundPipeline.fullPath,
         searchLocations: foundPipeline.searchLocations,
         isDebug: debugMode,

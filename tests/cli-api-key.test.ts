@@ -1,9 +1,13 @@
 // Verifies that the session of a prompt step and of a loop summary gets the key
-// given to pi with --api-key, and no model runtime of its own without one:
-// imports the real executor.ts with the mocked SDK.
+// given to pi with --api-key, also after a session change, and no model runtime
+// of its own without one: imports the real executor.ts and index.ts with the mocked SDK.
 //
 // Run via run-tests.sh (requires the mock hooks).
 
+import * as fs from "fs";
+import * as path from "path";
+import extension from "../index.js";
+import { readCliKeys } from "../executor/builtin/model.js";
 import { executeStep } from "../executor/executor.js";
 import { enterProjectWithPrompt } from "./mocks/project.ts";
 
@@ -33,20 +37,21 @@ async function auth(provider: string): Promise<any> {
   return { auth: { apiKey: `${provider}-key` } };
 }
 
+function registryOf(sources: Record<string, string>, getProviderAuth = auth) {
+  return {
+    find: (provider: string, id: string) => models.find((m) => m.provider === provider && m.id === id),
+    hasConfiguredAuth: () => true,
+    getAll: () => models,
+    getProviderAuthStatus: (provider: string) => ({ configured: true, source: sources[provider] }),
+    getProviderAuth,
+  };
+}
+
 async function runtimeOf(step: any, replies: string[], sources: Record<string, string>) {
   const mock: any = { replies };
   (globalThis as any).__piMock = mock;
-  const debugCtx = {
-    isDebug: false,
-    model: models[0],
-    modelRegistry: {
-      find: (provider: string, id: string) => models.find((m) => m.provider === provider && m.id === id),
-      hasConfiguredAuth: () => true,
-      getAll: () => models,
-      getProviderAuthStatus: (provider: string) => ({ configured: true, source: sources[provider] }),
-      getProviderAuth: auth,
-    },
-  };
+  const modelRegistry = registryOf(sources);
+  const debugCtx = { isDebug: false, model: models[0], modelRegistry, cliKeys: await readCliKeys(modelRegistry) };
   await executeStep(step, "/tmp", {}, debugCtx);
   return mock.options.modelRuntime;
 }
@@ -65,9 +70,31 @@ for (const [name, step, replies] of [["prompt step", prompt, ["DONE"]], ["loop s
   const withGateway = await runtimeOf(step, [...replies], gateway);
   assert(JSON.stringify(withGateway?.keys) === '{"cloudflare-ai-gateway":"cloudflare-ai-gateway-key"}', `a key that pi returns in a header is passed on (${JSON.stringify(withGateway?.keys)})`);
   const withBroken = await runtimeOf(step, [...replies], broken);
-  assert(JSON.stringify(withBroken?.keys) === "{}", "a provider whose auth fails does not stop the step");
+  assert(withBroken === undefined, "a provider whose auth fails does not stop the step");
   const without = await runtimeOf(step, [...replies], files);
   assert(without === undefined, "without --api-key pi creates the runtime as before");
+}
+
+console.log("session change during the pipeline");
+{
+  let handler: any;
+  extension({ on() {}, registerCommand: (_name: string, cmd: any) => { handler = cmd.handler; } } as any);
+  fs.mkdirSync(path.join(".pi", "pipelines"));
+  fs.writeFileSync(path.join(".pi", "pipelines", "keys.json"), JSON.stringify([prompt, { ...prompt, id: "p2" }]));
+  let retired = false;
+  const usedKeys: string[] = [];
+  const mock: any = {
+    replies: ["one", "two"],
+    handled: () => { retired = true; usedKeys.push(JSON.stringify(mock.options.modelRuntime?.keys)); return false; },
+  };
+  (globalThis as any).__piMock = mock;
+  const modelRegistry = registryOf(cli, async (provider) => {
+    if (retired) throw new Error("This operation was aborted");
+    return auth(provider);
+  });
+  const ui = { notify() {}, setWorkingMessage() {}, setWorkingVisible() {}, setWidget() {} };
+  await handler("keys", { ui, model: models[0], modelRegistry, cwd: process.cwd(), isIdle: () => true, isProjectTrusted: () => true });
+  assert(usedKeys.join() === '{"groq":"groq-key"},{"groq":"groq-key"}', `the steps before and after it get the key (${usedKeys.join()})`);
 }
 
 delete (globalThis as any).__piMock;
