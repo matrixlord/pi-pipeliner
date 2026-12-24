@@ -4,6 +4,10 @@
   "description": "Multi-step, multi-agent pipeline runner extension for the pi coding agent",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matrixlord/pi-pipeliner.git"
+  },
   "keywords": [
     "pi-package",
     "pi",
