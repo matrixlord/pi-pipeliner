@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as os from "os";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -16,7 +17,7 @@ export function findPipelineFile(pipelineName: string, baseDir: string): {
   const projectPipelinePath = `${baseDir}/.pi/pipelines/${pipelineFilename}`;
 
   // 2. ~/.pi/pipelines/
-  const homePipelinePath = `${process.env.HOME || ""}/.pi/pipelines/${pipelineFilename}`;
+  const homePipelinePath = `${os.homedir()}/.pi/pipelines/${pipelineFilename}`;
 
   // 3. {extension-folder}/pipelines/ (fallback)
   const extensionPipelinePath = `${EXTENSION_BASE_PATH}/pipelines/${pipelineFilename}`;

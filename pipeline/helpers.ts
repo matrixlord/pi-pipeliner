@@ -1,5 +1,6 @@
 import * as fs from "fs";
-import { dirname } from "path";
+import * as os from "os";
+import { dirname, isAbsolute } from "path";
 import { fileURLToPath } from "url";
 
 const EXTENSION_BASE_PATH = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -66,7 +67,7 @@ export function validateModelField(value: unknown, stepId: string, loopId?: stri
 
 
 export function resolvePromptPath(path: string, basePath: string): string {
-  if (path.startsWith("/")) {
+  if (isAbsolute(path)) {
     return path;
   }
 
@@ -77,7 +78,7 @@ export function resolvePromptPath(path: string, basePath: string): string {
   if (fs.existsSync(projectPromptsPath)) return projectPromptsPath;
 
   // 2. ~/.pi/prompts/<file>.md
-  const homePromptsPath = `${process.env.HOME || ""}/.pi/prompts/${path}`;
+  const homePromptsPath = `${os.homedir()}/.pi/prompts/${path}`;
   if (fs.existsSync(homePromptsPath)) return homePromptsPath;
 
   // 3. {extension-folder}/prompts/<file>.md: fixed static path from extension location
@@ -88,13 +89,13 @@ export function resolvePromptPath(path: string, basePath: string): string {
 }
 
 export function resolveScriptPath(path: string, basePath: string): string {
-  if (path.startsWith("/")) {
+  if (isAbsolute(path)) {
     return path;
   }
   const projectScriptsPath = `${process.cwd()}/.pi/scripts/${path}`;
   if (fs.existsSync(projectScriptsPath)) return projectScriptsPath;
 
-  const homeScriptsPath = `${process.env.HOME || ""}/.pi/scripts/${path}`;
+  const homeScriptsPath = `${os.homedir()}/.pi/scripts/${path}`;
   if (fs.existsSync(homeScriptsPath)) return homeScriptsPath;
 
   // Fixed static path from extension location

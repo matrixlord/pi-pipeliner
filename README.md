@@ -29,6 +29,8 @@ Or from GitHub:
 git clone https://github.com/matrixlord/pi-pipeliner ~/.pi/agent/extensions/pipeliner
 ```
 
+Use only one of the two ways: with both, `/pipe` stops working. Before you install from npm, delete `~/.pi/agent/extensions/pipeliner`.
+
 ## Quick start
 
 This pipeline plans a change, then builds it. Create three files in your project:
@@ -319,7 +321,7 @@ A pipeline stops as failed when:
 
 ### Keep outputs after a failure
 
-With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pipeline>.json` in the project folder when the run fails. The next run of the same pipeline with the same text starts from the first step again, but every step can already read the saved output. For example, the developer starts with the last review. A successful run deletes what was saved. An `isolated` loop clears its saved outputs when it starts.
+With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pipeline>.json` in the project folder when the run fails. The next run of the same pipeline with the same text starts from the first step again, but every step can already read the saved output. For example, the developer starts with the last review. A successful run deletes what was saved. So does a failed run with the same text when all outputs to keep are empty. If the file cannot be written or deleted, you get a warning. An `isolated` loop clears its saved outputs when it starts.
 
 ### Report and log
 
@@ -508,8 +510,10 @@ With `summarize`, a loop can use your type: `"summary": { "type": "shout" }`.
 
 ## Run the tests
 
+The tests run in a git clone, not from the npm install. In the folder of the clone:
+
 ```bash
-bash ~/.pi/agent/extensions/pipeliner/run-tests.sh
+bash run-tests.sh
 ```
 
 Add tests as `tests/<name>.test.ts`. The total counts only the lines that start with `Results: `, such as `Results: 3 passed, 0 failed`.

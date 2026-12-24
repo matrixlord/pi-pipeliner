@@ -24,7 +24,10 @@ export function loadRunState(pipelinePath: string, userPrompt: string): Variable
 
 export function saveRunState(pipeline: PipelineStep[], pipelinePath: string, userPrompt: string, variables: VariableValue): void {
   const kept = Object.fromEntries(keptKeys(pipeline).filter(key => variables[key]).map(key => [key, variables[key]]));
-  if (Object.keys(kept).length === 0) return;
+  if (Object.keys(kept).length === 0) {
+    if (Object.keys(loadRunState(pipelinePath, userPrompt)).length > 0) clearRunState(pipelinePath);
+    return;
+  }
   const file = statePath(pipelinePath);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ userPrompt, variables: kept }));

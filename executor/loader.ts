@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { pathToFileURL } from "url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -30,7 +31,7 @@ export interface LoadResult {
 
 export function defaultPluginLocations(cwd: string = process.cwd()): PluginLocations {
   return {
-    global: path.join(process.env.HOME || "", ".pi", "extensions"),
+    global: path.join(os.homedir(), ".pi", "extensions"),
     local: path.join(cwd, ".pi", "extensions"),
     globalNpm: path.join(getAgentDir(), "npm", "node_modules"),
     localNpm: path.join(cwd, ".pi", "npm", "node_modules"),

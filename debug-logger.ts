@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -23,7 +24,7 @@ export function initDebugLogger(pipelinePath: string): void {
     fs.appendFileSync(logFilePath, "");
   } catch (err) {
     // Fallback to ~/.pi/agent/pipeliner-debug.log
-    const homeLogs = `${process.env.HOME || ""}/.pi/agent`;
+    const homeLogs = `${os.homedir()}/.pi/agent`;
     logFilePath = path.join(homeLogs, "pipeliner-debug.log");
     try {
       if (!fs.existsSync(homeLogs)) {

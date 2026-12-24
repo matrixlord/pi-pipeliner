@@ -16,15 +16,19 @@ function assert(condition: boolean, message: string): void {
 
 let seen: Record<string, Array<Record<string, string>>> = {};
 let failReview = false;
+let emptyDev = false;
+let throwReview = false;
+let notes: string[] = [];
 
 registerExecutor({
   type: "fake",
   async execute(step: any, ctx: any) {
     (seen[step.id] ??= []).push({ ...ctx.variables });
+    if (step.id === "review" && throwReview) throw new Error("review crashed");
     if (step.id === "review" && failReview) {
       return { stepId: step.id, output: "", failed: true, failReason: "review failed", timestamp: Date.now() };
     }
-    return { stepId: step.id, output: `${step.id} report`, timestamp: Date.now() };
+    return { stepId: step.id, output: step.id === "dev" && emptyDev ? "" : `${step.id} report`, timestamp: Date.now() };
   },
 } as any, "global");
 
@@ -44,7 +48,9 @@ const pipeline = (persist: boolean) => [
 async function run(steps: any[], prompt: string, fail: boolean) {
   seen = {};
   failReview = fail;
-  return executePipeline(steps as any, prompt, "/pipelines/dev.json", { isDebug: false });
+  notes = [];
+  const ui = { notify: (text: string, type: string) => notes.push(`${type}: ${text}`), setWorkingMessage: () => {} };
+  return executePipeline(steps as any, prompt, "/pipelines/dev.json", { isDebug: false, ui });
 }
 
 const originalCwd = process.cwd();
@@ -84,6 +90,45 @@ try {
   {
     await run(pipeline(false), "item A", true);
     assert(!fs.existsSync(stateFile), "no state file");
+  }
+
+  console.log("\nFailed run whose outputs to keep are empty");
+  {
+    await run(pipeline(true), "item A", true);
+    emptyDev = true;
+    await run(pipeline(true), "item B", true);
+    assert(fs.existsSync(stateFile), "keeps the state saved for another prompt");
+    await run(pipeline(true), "item A", true);
+    assert(!fs.existsSync(stateFile), "deletes the outdated state of the same prompt");
+    await run(pipeline(true), "item A", true);
+    assert(seen.dev[0]["dev_loop:dev:output"] === undefined, "the next run does not get the outdated output");
+    assert(notes.every(note => !note.startsWith("warning")), "no warning when there is nothing to delete");
+    emptyDev = false;
+  }
+
+  console.log("\nState folder cannot be written");
+  {
+    const warning = "warning: The outputs kept for the next run were not updated: ";
+    const stateFolder = path.dirname(stateFile);
+    fs.rmSync(stateFolder, { recursive: true, force: true });
+    fs.writeFileSync(stateFolder, "");
+    const result: any = await run(pipeline(true), "item A", true).catch(error => ({ thrown: error.message }));
+    assert(result.failed === true && result.failReason?.includes("review failed") && result.steps.length === 1, "the failed run still returns its reason and steps");
+    assert(notes.some(note => note.startsWith(warning)), "a warning says that the outputs were not kept");
+    assert(notes.some(note => note.startsWith("error: Pipeline FAILED: ")), "the failure is shown");
+
+    throwReview = true;
+    const error = await run(pipeline(true), "item A", false).then(() => "", err => err.message);
+    throwReview = false;
+    assert(error === "review crashed", "an error thrown by a step is not replaced");
+    fs.rmSync(stateFolder);
+
+    await run(pipeline(true), "item A", true);
+    fs.chmodSync(stateFolder, 0o555);
+    const success: any = await run(pipeline(true), "item A", false).catch(err => ({ thrown: err.message }));
+    fs.chmodSync(stateFolder, 0o755);
+    assert(success.steps?.length === 1 && !success.failed, "a successful run stays successful when the state cannot be deleted");
+    assert(notes.some(note => note.startsWith(warning)), "a warning says that the state was not deleted");
   }
 } finally {
   process.chdir(originalCwd);

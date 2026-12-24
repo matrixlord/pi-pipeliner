@@ -121,10 +121,17 @@ export async function executePipeline(
 
   const stepsResults = settled.filter(result => result !== undefined);
 
-  if (thrown || failure) {
-    saveRunState(pipeline, basePath, userPrompt, variables);
-  } else {
-    clearRunState(basePath);
+  try {
+    if (thrown || failure) {
+      saveRunState(pipeline, basePath, userPrompt, variables);
+    } else {
+      clearRunState(basePath);
+    }
+  } catch (error) {
+    const warning = `The outputs kept for the next run were not updated: ${error instanceof Error ? error.message : String(error)}`;
+    if ((debugCtx as any).ui) {
+      (debugCtx.ui as any).notify(warning, "warning");
+    }
   }
 
   if (thrown) throw thrown.error;
