@@ -24,7 +24,7 @@ const write = (file: string) => {
 };
 
 fs.mkdirSync(project);
-for (const entry of ["utils.ts", "debug-logger.ts", "pipeline", "executor", "tests/mocks"]) {
+for (const entry of ["utils.ts", "debug-logger.ts", "event-log.ts", "pipeline", "executor", "tests/mocks"]) {
   fs.cpSync(path.join(source, entry), path.join(extension, entry), { recursive: true });
 }
 register(path.join(extension, "tests", "mocks", "hooks.mjs"), import.meta.url);

@@ -336,6 +336,30 @@ Starting, switching or reloading a session (`/new`, `/resume`, `/fork`, `/reload
 
 `--debug` also writes `.pi/logs/pipeliner-debug-<time>-<pipeline>.log` with every prompt, answer, tool call, variable and loop round, and every model error of a prompt step or loop summary. The folder is in the root of the git repository that contains the pipeline file, or in the project folder when there is none. Every run has its own file, also when several run at the same time. Arguments and results of tool calls are cut to 300 characters. The report ends with the path. When the folder cannot be written, the log is added to `pipeliner-debug.log` in pi's agent folder, normally `~/.pi/agent`, instead. The lines of an `async` step are written together when it finishes.
 
+Next to it, with the same name, a `.jsonl` file is written for log software such as Kibana, or an agent that follows the run. Every line is one JSON object, written at once, also in `async` steps:
+
+```json
+{"@timestamp":"2026-12-25T16:40:12.345Z","log.level":"info","message":"[tool] ← bash …","event.action":"tool.end","event.outcome":"success","event.duration":41000000,"trace.id":"…","span.id":"…","pipeliner":{"pipeline":"feature","step":"review","step_type":"prompt","step_path":"dev:review","async":false,"iteration":2,"tool":"bash","tool_call_id":"…","tool_output":"…","parent_span":"…","seq":57}}
+```
+
+- The names outside `pipeliner` are from the Elastic Common Schema. `event.duration` is in nanoseconds. When a step or pipeline fails or crashes, `error.message` of its `step.end` or `pipeline.end` has the reason. A failed tool call has the `event.outcome` `failure` and its error in `tool_output`
+- `trace.id` is the same in the whole run, `span.id` in one run of a step (a step in a loop gets a new one each round), and `pipeliner.parent_span` is the span around it. A pipeline inside another one writes to the same file. Without `--debug`, a pipeline started by a [`pipeline` step](https://github.com/matrixlord/pi-pipeliner-pipeline) gets a file next to its own log, and pipelines inside it write to that file
+- `event.action` is one of:
+
+| Action | Fields in `pipeliner` |
+|--------|-----------------------|
+| `pipeline.start`, `pipeline.end` | `file`, `input`, `steps`; `status` |
+| `step.start`, `step.end` | `status` (`succeeded`, `failed`, `skipped` or `crashed`) and `output` at the end |
+| `loop.iteration` | `iteration`, `max` |
+| `tool.start`, `tool.end` | `tool`, `tool_call_id`, `tool_input`, `tool_output`, not cut |
+| `model.thinking`, `model.message` | The text is in `message`. Some providers give only a summary of the thinking, or none |
+| `model.usage` | `model`, `session`, `tokens`, `cost_usd` |
+| `validator.end` | `exit_code` |
+| `log` | Every other line of the log |
+
+- Step types from extensions can add their own actions with [`logEvent`](#context)
+- The file can be many times larger than the log, because `tool_input`, `tool_output` and `output` are not cut
+
 Logs and [saved outputs](#keep-outputs-after-a-failure) can contain your prompts, the models' answers and file contents. To keep them out of git, add these lines to the `.gitignore` in the root of the repository:
 
 ```
@@ -484,8 +508,9 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
 | `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash, or when the script is stopped because it printed more than 50 million characters. When a rejecting script prints nothing, `stdout` is a standard message for the model |
 | `skillsPrompt(cwd, patterns?)` | Text that lists the available pi skills. `patterns`: only the skills whose name matches one of these regular expressions |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
-| `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |
-| `withDebugLogFile(path, fn)` | Sends the log lines of `fn` to another file |
+| `debugLog(line, details?)`, `debugLogSection(title)` | Write to the `--debug` log and its [`.jsonl` file](#report-and-log), with the source filled in. `details` go only to the `.jsonl`: `action`, `level` (`debug`, `info`, `warn`, `error`), `outcome` (`success`, `failure`, `unknown`), `durationMs`, `error` (a text or an `Error`), and any field of your own, except the names of the source: `pipeline`, `step`, `step_type`, `step_path`, `async`, `iteration`, `summary`, `parent_span`, `seq` |
+| `logEvent(message, details?)` | Writes only to the `.jsonl` file. Needs Pipeliner 0.1.4 or later |
+| `withDebugLogFile(path, fn)` | Sends the log lines of `fn` to another file. When a `.jsonl` file is already being written, by a run with `--debug` or an outer `withDebugLogFile`, the lines stay in it. Otherwise they go to a `.jsonl` file next to `path` |
 
 `executeStep`, `runValidatorScript`, `skillsPrompt`, `executePipeline` and `withDebugLogFile` return promises: use `await`.
 

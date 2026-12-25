@@ -1,6 +1,7 @@
 import { assemblePrompt, findPromptFile, hideOtherSkills, injectToolsContext, resolveInput, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
 import { extractVariables } from "../pipeline/helpers.js";
 import { debugLog, debugLogSection, withDebugLogFile } from "../debug-logger.js";
+import { logEvent } from "../event-log.js";
 import { executePipeline } from "./executor.js";
 import { DefaultResourceLoader, formatSkillsForPrompt, getAgentDir } from "@earendil-works/pi-coding-agent";
 
@@ -36,6 +37,7 @@ const helpers = {
   skillsPrompt,
   debugLog,
   debugLogSection,
+  logEvent,
   executePipeline,
   withDebugLogFile,
 };

@@ -2,6 +2,7 @@ import type { SummaryConfig, SummarizeContext, SummarySession, SummaryValidateCo
 import { resolveModel, runtimeWithCliKey } from "./model.js";
 import { trackSessionUsage } from "../session-usage.js";
 import { debugLog } from "../../debug-logger.js";
+import { logModelMessage } from "../model-events.js";
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -45,6 +46,7 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
     } else if (event.type === "message_end" && event.message?.role === "assistant") {
       lastStopReason = event.message.stopReason;
       if (lastStopReason === "error") text = "";
+      if (ctx.isDebug) logModelMessage(event.message);
       if (ctx.isDebug && event.message.errorMessage) {
         debugLog(`Summary model error for loop "${ctx.loopId}" iteration ${ctx.iteration}: ${event.message.errorMessage}`);
       }

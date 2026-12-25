@@ -96,6 +96,9 @@ export default function (pi: ExtensionAPI) {
       resetDebugLogger();
       initDebugLogger(foundPipeline.fullPath);
       logPath = getLogPath();
+    }
+
+    const logSetup = () => {
       debugLogSection("PIPELINE SETUP");
       debugLog(`Pipeline: ${foundPipeline.path}`);
       debugLog(`Full path: ${foundPipeline.fullPath}`);
@@ -112,7 +115,7 @@ export default function (pi: ExtensionAPI) {
       for (const warning of pluginLoad.warnings) {
         debugLog(`[WARN] ${warning}`);
       }
-    }
+    };
 
     // A pipeline keeps running after /new, /resume, /fork and /reload, so there is no session_shutdown handler.
     // Read what it needs from ctx once: after these commands pi makes every ctx access throw
@@ -151,12 +154,15 @@ export default function (pi: ExtensionAPI) {
 
     let executionResult;
     try {
-      const run = () => executePipeline(
-        pipelineData,
-        userPrompt,
-        foundPipeline.fullPath,
-        debugCtx
-      );
+      const run = () => {
+        if (debugMode) logSetup();
+        return executePipeline(
+          pipelineData,
+          userPrompt,
+          foundPipeline.fullPath,
+          debugCtx
+        );
+      };
       executionResult = await (logPath ? withDebugLogFile(logPath, run) : run());
     } finally {
       clearInterval(spinnerInterval);

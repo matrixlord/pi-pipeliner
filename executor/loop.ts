@@ -1,5 +1,6 @@
 import type { LoopStep, PipelineStep, VariableValue, ExecutionStepResult } from "../pipeline/types.js";
 import { debugLog } from "../debug-logger.js";
+import { setEventFields, withEventFields } from "../event-log.js";
 import { AsyncSteps } from "./async-steps.js";
 import { buildSummaryPrompt, addSummaryHeader, stripSummaryHeader, DEFAULT_SUMMARY_TYPE, type RanChild } from "./loop-summary-utils.js";
 import { readAgentsMd, runValidatorScript } from "./prompt.js";
@@ -65,11 +66,12 @@ export async function executeLoop(
 
   while (iteration < maxIterations) {
     iteration++;
+    setEventFields({ iteration });
 
     const loopBreadcrumb = `${parentBreadcrumb ? parentBreadcrumb + " -> " : ""}${loop.id} ${iteration}/${maxIterations}`;
 
     if (isDebug) {
-      debugLog(`--- ${loopBreadcrumb} ---`);
+      debugLog(`--- ${loopBreadcrumb} ---`, { action: "loop.iteration", max: maxIterations });
       const nonEmptyVars = Object.keys(parentVariables).filter(k => parentVariables[k].length > 0);
       debugLog(`  Variables in scope: ${nonEmptyVars.length > 0 ? nonEmptyVars.join(", ") : "(none)"}`);
     }
@@ -281,7 +283,7 @@ export async function executeLoop(
       }
 
       const hideSummarizer = showSummarizer(debugCtx, summaryType, `${loopBreadcrumb} -> summary`);
-      const newSummary = await callSummaryModel(summaryPromptText, summaryConfig!, summaryType, debugCtx, loop.id, iteration, childScope, isDebug).finally(hideSummarizer);
+      const newSummary = await withEventFields({ summary: true }, () => callSummaryModel(summaryPromptText, summaryConfig!, summaryType, debugCtx, loop.id, iteration, childScope, isDebug)).finally(hideSummarizer);
 
       if (newSummary !== null) {
         currentSummary = addSummaryHeader(newSummary.text, iteration);
@@ -403,7 +405,7 @@ async function validateSummary(
   for (let attempt = 1; attempt <= MAX_SUMMARY_VALIDATOR_RETRIES; attempt++) {
     const { exitCode, stdout } = await runValidatorScript(validatorPath, output);
     if (isDebug) {
-      debugLog(`  [summary validator] ${validatorPath} attempt ${attempt}/${MAX_SUMMARY_VALIDATOR_RETRIES} exit=${exitCode}: ${stdout || "(no output)"}`);
+      debugLog(`  [summary validator] ${validatorPath} attempt ${attempt}/${MAX_SUMMARY_VALIDATOR_RETRIES} exit=${exitCode}: ${stdout || "(no output)"}`, { action: "validator.end", exit_code: exitCode, outcome: exitCode === 0 ? "success" : "failure" });
     }
     if (exitCode === 0) return output;
     if (attempt === MAX_SUMMARY_VALIDATOR_RETRIES) break;

@@ -5,6 +5,7 @@ import { spawn, type ChildProcess } from "child_process";
 
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, type Model, type CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { debugLog } from "../debug-logger.js";
+import { logModelMessage } from "./model-events.js";
 import { runtimeWithCliKey } from "./builtin/model.js";
 import { trackSessionUsage } from "./session-usage.js";
 import type { StepUsage } from "./usage-tracker.js";
@@ -316,7 +317,7 @@ export async function executePrompt(
           if (isDebug) {
             const raw = JSON.stringify(event.args);
             const args = raw.length > 300 ? raw.slice(0, 300) + "…" : raw;
-            debugLog(`  [tool] → ${event.toolName}(${args})`);
+            debugLog(`  [tool] → ${event.toolName}(${args})`, { action: "tool.start", tool: event.toolName, tool_call_id: event.toolCallId, tool_input: raw });
           }
           const toolCallKey = `${event.toolName}:${JSON.stringify(event.args)}`;
           identicalToolCalls = toolCallKey === lastToolCallKey ? identicalToolCalls + 1 : 1;
@@ -332,7 +333,10 @@ export async function executePrompt(
           if (isDebug) {
             const raw = JSON.stringify(event.result);
             const result = raw.length > 300 ? raw.slice(0, 300) + "…" : raw;
-            debugLog(`  [tool] ← ${event.toolName}${event.isError ? " [error]" : ""} ${result}`);
+            debugLog(`  [tool] ← ${event.toolName}${event.isError ? " [error]" : ""} ${result}`, {
+              action: "tool.end", level: event.isError ? "warn" : "info", outcome: event.isError ? "failure" : "success", durationMs: event.durationMs,
+              tool: event.toolName, tool_call_id: event.toolCallId, tool_output: raw,
+            });
           }
         } else if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
           accumulatedText += event.assistantMessageEvent.delta;
@@ -343,6 +347,7 @@ export async function executePrompt(
           lastModelError = msg.stopReason === "error" ? msg.errorMessage : undefined;
           lastOutputTokens = msg.usage?.output ?? 0;
           if (isDebug) {
+            logModelMessage(msg);
             const usage = msg.usage
               ? `input=${msg.usage.input} output=${msg.usage.output} total=${msg.usage.input + msg.usage.output}`
               : "usage=unknown";
@@ -469,7 +474,7 @@ export async function executePrompt(
             }
             const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output);
             if (isDebug) {
-              debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`);
+              debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`, { action: "validator.end", exit_code: vExitCode, outcome: vExitCode === 0 ? "success" : "failure" });
             }
             if (vExitCode === 0) {
               if (isDebug) debugLog(`  [validator] passed`);

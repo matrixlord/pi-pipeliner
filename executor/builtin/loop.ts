@@ -1,6 +1,7 @@
 import { getExecutor, type StepExecutor, type ValidationHelpers } from "../registry.js";
 import { validateVariableRefs, resolvePromptPath, resolveScriptPath } from "../../pipeline/helpers.js";
 import { debugLog } from "../../debug-logger.js";
+import { withEventFields } from "../../event-log.js";
 import { DEFAULT_SUMMARY_TYPE } from "../loop-summary-utils.js";
 import { waitExecutor } from "./wait.js";
 import * as fs from "fs";
@@ -123,7 +124,7 @@ export const loopExecutor: StepExecutor = {
     }
 
     const childScope = parentScope ? `${parentScope}:${step.id}` : step.id;
-    const loopResult: any = await executeLoop(step, basePath, variables, debugCtx, ctx.executeStep, childScope, breadcrumb);
+    const loopResult: any = await withEventFields({ iteration: undefined }, () => executeLoop(step, basePath, variables, debugCtx, ctx.executeStep, childScope, breadcrumb));
 
     if (isDebug) {
       debugLog(`Loop step completed:`);

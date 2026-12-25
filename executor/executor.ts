@@ -7,16 +7,12 @@ import { buildPluginHelpers } from "./plugin-api.js";
 import { AsyncSteps } from "./async-steps.js";
 import { UsageTracker } from "./usage-tracker.js";
 import { failureText } from "./failure.js";
+import { withPipelineEvents, withStepEvents } from "./run-events.js";
 import { loadRunState, saveRunState, clearRunState } from "./run-state.js";
 
 registerBuiltinExecutors();
 
-export async function executePipeline(
-  pipeline: PipelineStep[],
-  userPrompt: string,
-  basePath: string,
-  debugCtx: any
-): Promise<{
+interface PipelineResult {
   steps: ExecutionStepResult[];
   totalDurationMs: number;
   startTime: number;
@@ -24,7 +20,23 @@ export async function executePipeline(
   pipelinePath: string;
   failed?: boolean;
   failReason?: string;
-}> {
+}
+
+export async function executePipeline(
+  pipeline: PipelineStep[],
+  userPrompt: string,
+  basePath: string,
+  debugCtx: any
+): Promise<PipelineResult> {
+  return withPipelineEvents(pipeline, userPrompt, basePath, () => runPipeline(pipeline, userPrompt, basePath, debugCtx));
+}
+
+async function runPipeline(
+  pipeline: PipelineStep[],
+  userPrompt: string,
+  basePath: string,
+  debugCtx: any
+): Promise<PipelineResult> {
   const isDebug = !!(debugCtx as any).isDebug;
   const usage = ((debugCtx as any).usage ?? new UsageTracker()).child();
   debugCtx = { ...debugCtx, usage };
@@ -186,14 +198,25 @@ export async function executeStep(
   parentScope: string = "",
   breadcrumb: string = ""
 ): Promise<ExecutionStepResult> {
+  const fullPath = breadcrumb ? `${breadcrumb} -> ${step.id}` : step.id;
+  return withStepEvents(step, parentScope, fullPath, () => runStep(step, basePath, variables, debugCtx, parentScope, breadcrumb, fullPath));
+}
+
+async function runStep(
+  step: PipelineStep,
+  basePath: string,
+  variables: VariableValue,
+  debugCtx: any,
+  parentScope: string,
+  breadcrumb: string,
+  fullPath: string
+): Promise<ExecutionStepResult> {
   const isDebug = !!(debugCtx as any).isDebug;
   const executor = getExecutor(step.type);
 
   if (!executor) {
     throw new Error(`Unknown step type: ${(step as any).type}`);
   }
-
-  const fullPath = breadcrumb ? `${breadcrumb} -> ${step.id}` : step.id;
 
   let finishRunning: (() => void) | undefined;
   if (!executor.container) {

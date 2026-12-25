@@ -1,4 +1,5 @@
 import { debugLog } from "../debug-logger.js";
+import { logEvent } from "../event-log.js";
 
 export interface TokenCounts {
   input: number;
@@ -76,6 +77,8 @@ export class UsageTracker {
         for (const total of targets(request.session, model)) {
           for (const [key] of COUNTS) total[key] += request[key];
         }
+        const tokens = Object.fromEntries(COUNTS.map(([key]) => [key, request[key]]));
+        logEvent(`Model request: ${model}`, { action: "model.usage", session: request.session, model: request.model, tokens, cost_usd: request.cost?.total });
         this.onRecord?.(request);
       },
       incomplete: (session, model, reason) => {

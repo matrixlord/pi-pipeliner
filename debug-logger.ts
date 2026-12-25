@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { logEvent, withEventFile, type EventDetails } from "./event-log.js";
 
 let logFilePath: string | null = null;
 
@@ -70,10 +71,16 @@ export async function withDebugLogFile<T>(filePath: string, fn: () => Promise<T>
   } catch (err) {
     // Silently fail: don't break pipeline execution
   }
-  return logFileOverride.run(filePath, () => debugBuffer.run(undefined, fn));
+  const eventPath = `${filePath.replace(/\.log$/, "")}.jsonl`;
+  return logFileOverride.run(filePath, () => debugBuffer.run(undefined, () => withEventFile(eventPath, fn)));
 }
 
-export function debugLog(message: string): void {
+export function debugLog(message: string, details?: EventDetails): void {
+  logEvent(message, details);
+  writeDebugLine(message);
+}
+
+function writeDebugLine(message: string): void {
   if (!currentLogPath()) return;
 
   const timestamp = new Date().toISOString();
@@ -108,7 +115,8 @@ export async function withBufferedDebugLog<T>(fn: () => Promise<T>): Promise<T> 
 
 export function debugLogSection(title: string): void {
   const separator = "=".repeat(60);
-  debugLog(separator);
-  debugLog(`>> ${title}`);
-  debugLog(separator);
+  logEvent(title);
+  writeDebugLine(separator);
+  writeDebugLine(`>> ${title}`);
+  writeDebugLine(separator);
 }
