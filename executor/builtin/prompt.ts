@@ -1,5 +1,5 @@
 import type { StepExecutor } from "../registry.js";
-import { validateAppendOrPrepend, validateModelField, validateVariableRefs, resolvePromptPath, resolveScriptPath } from "../../pipeline/helpers.js";
+import { validateAppendOrPrepend, validateModelField, validateSkills, validateVariableRefs, resolvePromptPath, resolveScriptPath } from "../../pipeline/helpers.js";
 import { debugLog } from "../../debug-logger.js";
 import * as fs from "fs";
 import { resolveModel } from "./model.js";
@@ -31,6 +31,10 @@ export const promptExecutor: StepExecutor = {
       for (const tool of step.tools) {
         if (typeof tool !== "string" || !tool.trim()) return `${p}: each entry in tools must be a non-empty string`;
       }
+    }
+    if ("skills" in step) {
+      const err = validateSkills(step.skills, step.id, ctx.loopId);
+      if (err) return err;
     }
     if ("retry" in step && (!Number.isInteger(step.retry) || step.retry <= 0)) {
       return `${p}: retry must be a positive integer`;
@@ -79,6 +83,9 @@ export const promptExecutor: StepExecutor = {
       debugLog(`  path: ${step.path}`);
       if (step.tools !== undefined) {
         debugLog(`  tools: [${step.tools.join(", ")}]`);
+      }
+      if (step.skills !== undefined) {
+        debugLog(`  skills: [${step.skills.join(", ")}]`);
       }
       if (step.effort !== undefined) {
         debugLog(`  effort: ${step.effort}`);

@@ -1,4 +1,4 @@
-import { assemblePrompt, findPromptFile, injectToolsContext, resolveInput, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
+import { assemblePrompt, findPromptFile, hideOtherSkills, injectToolsContext, resolveInput, resolveVariablesDetailed, resolveVariablesInString, runValidatorScript } from "./prompt.js";
 import { extractVariables } from "../pipeline/helpers.js";
 import { debugLog, debugLogSection, withDebugLogFile } from "../debug-logger.js";
 import { executePipeline } from "./executor.js";
@@ -17,10 +17,10 @@ function checkInputEscape(step: any, variables: Record<string, string>): any | n
   };
 }
 
-async function skillsPrompt(cwd: string): Promise<string> {
+async function skillsPrompt(cwd: string, patterns?: string[]): Promise<string> {
   const loader = new DefaultResourceLoader({ cwd, agentDir: getAgentDir() });
   await loader.reload();
-  return formatSkillsForPrompt(loader.getSkills().skills).trim();
+  return formatSkillsForPrompt(hideOtherSkills(loader.getSkills().skills, patterns)).trim();
 }
 
 const helpers = {

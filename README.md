@@ -210,7 +210,7 @@ A `wait` step accepts only `id` and `type`.
 
 ### Prompt step
 
-Each prompt step runs in a new session. It does not see your chat or the other steps, only its prompt file, its variables and what pi gives every session: your `AGENTS.md` or `CLAUDE.md` files and, if the step has `read` or `bash`, your skills.
+Each prompt step runs in a new session. It does not see your chat or the other steps, only its prompt file, its variables and what pi gives every session: your `AGENTS.md` or `CLAUDE.md` files and, if the step has `read` or `bash`, your skills or those that `skills` matches.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -218,6 +218,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 | `append` | no | Text added after the prompt file. A string, or an array of strings joined with line breaks |
 | `prepend` | no | Text added before the prompt file. Same format as `append` |
 | `tools` | no | The only tools the model may use: `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls` or tools of your pi extensions. Empty list: no tools. Default: pi's default tools (`read`, `write`, `edit`, `bash`, unless you changed `defaultTools` in pi's settings) and all tools of your pi extensions |
+| `skills` | no | The only skills the model is told about: regular expressions for their names, for example `["^frontend-", "^docs$"]`. Empty list: no skills. Default: all your pi skills |
 | `model` | no | `"provider/model-id"`. Default: the model selected in pi |
 | `effort` | no | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Default: pi's default thinking level |
 | `retry` | no | Extra attempts when the model fails or gives no answer. At least `1`, default `3`. The first retry waits 10 seconds, each further one twice as long |
@@ -225,6 +226,7 @@ Each prompt step runs in a new session. It does not see your chat or the other s
 
 - With `append` or `prepend`, the prompt file goes into the system prompt and the added text is the user message. Without them, the prompt file is the user message
 - Unknown names in `tools` are ignored
+- `skills` needs `read` or `bash`: without them the model gets no list of skills. A skill is listed when at least one expression matches a part of its name, upper and lower case count. Skills with `disable-model-invocation: true` are never listed. `skills` only changes the list: it does not affect `/skill:<name>`, and with `read` or `bash` the model can still open the file of any skill
 - The step's output is the model's text after its last tool call
 - An attempt that makes the same tool call 10 times in a row is stopped and counts as failed
 - When pi compacts the context before the model has answered, the prompt is sent again, up to 10 times in a row. After that the attempt counts as failed
@@ -438,6 +440,7 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
 |--------|-------------|
 | `validateVariableRefs(text, stepId, errors, allScopedPaths)` | Adds an error for each unknown variable. Use it in `resolve` |
 | `validateAppendOrPrepend(value, stepId, field, loopId?, stepLabel?)` | Error message or `null` |
+| `validateSkills(value, stepId, loopId?, stepLabel?)` | Error message or `null`. Expects an array of regular expressions |
 | `validateModelField(value, stepId, loopId?)` | Error message or `null`. Expects `provider/model-id` |
 | `resolvePromptPath(path, basePath)`, `resolveScriptPath(path, basePath)` | Full path of the file. Check that it exists |
 | `extractVariables(text)` | The variables in a text, as `{ id, type }` |
@@ -479,7 +482,7 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
 | `findPromptFile(name, basePath)` | Path of a prompt file |
 | `injectToolsContext(text, tools)` | Prompt text with a `tools:` line in its frontmatter |
 | `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash, or when the script is stopped because it printed more than 50 million characters. When a rejecting script prints nothing, `stdout` is a standard message for the model |
-| `skillsPrompt(cwd)` | Text that lists the available pi skills |
+| `skillsPrompt(cwd, patterns?)` | Text that lists the available pi skills. `patterns`: only the skills whose name matches one of these regular expressions |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line)`, `debugLogSection(title)` | Write to the `--debug` log |
 | `withDebugLogFile(path, fn)` | Sends the log lines of `fn` to another file |

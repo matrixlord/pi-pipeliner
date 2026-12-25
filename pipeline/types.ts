@@ -23,6 +23,7 @@ export interface PromptStep {
   append?: string | string[];
   prepend?: string | string[];
   tools?: string[];
+  skills?: string[];   // regular expressions for skill names; all skills when absent
   retry?: number;
   validator?: string;
   model?: string;      // "provider/model-id" override; falls back to the session's default model when absent

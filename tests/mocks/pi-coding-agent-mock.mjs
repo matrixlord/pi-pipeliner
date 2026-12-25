@@ -70,9 +70,10 @@ export const DefaultResourceLoader = class {
     if (globalThis.__piMock) globalThis.__piMock.loaderOptions = options;
   }
   async reload() {}
-  getSkills() { return { skills: [], diagnostics: [] }; }
+  getSkills() { return { skills: globalThis.__piSkills ?? [], diagnostics: [] }; }
 };
-export const formatSkillsForPrompt = () => "";
+export const formatSkillsForPrompt = (skills) => skills.filter((skill) => !skill.disableModelInvocation).map((skill) => skill.name).join(" ");
+// globalThis.__piSkills lists the skills that pi finds.
 // globalThis.__piConfigDir renames the config folder, when set before the first import. globalThis.__piExtensions
 // lists the extensions that pi knows.
 export const CONFIG_DIR_NAME = globalThis.__piConfigDir ?? ".pi";

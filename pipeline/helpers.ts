@@ -26,6 +26,22 @@ export function validateVariableRefs(
   }
 }
 
+export function validateSkills(value: unknown, stepId: string, loopId?: string, stepLabel: string = "Prompt step"): string | null {
+  const prefix = loopId
+    ? `${stepLabel} "${stepId}" in loop "${loopId}"`
+    : `${stepLabel} "${stepId}"`;
+  if (!Array.isArray(value)) return `${prefix}: skills must be an array of strings`;
+  for (const pattern of value) {
+    if (typeof pattern !== "string" || !pattern.trim()) return `${prefix}: each entry in skills must be a non-empty string`;
+    try {
+      new RegExp(pattern);
+    } catch (err) {
+      return `${prefix}: skills: ${(err as Error).message}`;
+    }
+  }
+  return null;
+}
+
 export function validateAppendOrPrepend(
   value: string | string[],
   stepId: string,

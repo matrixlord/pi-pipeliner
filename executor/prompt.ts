@@ -156,6 +156,14 @@ export function assemblePrompt(
   return { promptUsed, systemPrompt, userPrompt, variableResolutions, resolvedPath };
 }
 
+// Hides the other skills instead of removing them: /skill:<name> in a prompt still finds them.
+export function hideOtherSkills<T extends { name: string; disableModelInvocation: boolean }>(skills: T[], patterns?: string[]): T[] {
+  if (!patterns) return skills;
+  const expressions = patterns.map((pattern) => new RegExp(pattern));
+  return skills.map((skill) =>
+    expressions.some((expression) => expression.test(skill.name)) ? skill : { ...skill, disableModelInvocation: true });
+}
+
 async function waitForIdle(idle: Promise<void>): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, MAX_WAIT_MS); });
@@ -204,6 +212,7 @@ export async function executePrompt(
     const resourceLoader = new DefaultResourceLoader({
       cwd: process.cwd(),
       agentDir: getAgentDir(),
+      skillsOverride: (base) => ({ ...base, skills: hideOtherSkills(base.skills, step.skills) }),
       systemPromptOverride: (base) => base ?? " ",
       appendSystemPromptOverride: (base) => (systemPrompt ? [...base, systemPrompt] : base),
     });

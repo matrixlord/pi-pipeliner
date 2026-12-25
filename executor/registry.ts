@@ -3,6 +3,7 @@ import type { StepUsage } from "./usage-tracker.js";
 export interface ValidationHelpers {
   validateVariableRefs: (str: string | string[], stepId: string, errors: string[], allScopedPaths: Set<string>) => void;
   validateAppendOrPrepend: (value: string | string[], stepId: string, field: string, loopId?: string, stepLabel?: string) => string | null;
+  validateSkills: (value: unknown, stepId: string, loopId?: string, stepLabel?: string) => string | null;
   validateModelField: (value: unknown, stepId: string, loopId?: string) => string | null;
   resolvePromptPath: (path: string, basePath: string) => string;
   resolveScriptPath: (path: string, basePath: string) => string;
