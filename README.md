@@ -72,6 +72,10 @@ Start pi in the project folder and run:
 
 `{user:prompt}` is the text after the pipeline name and `{plan:output}` is the answer of the `plan` step. See [Variables](#variables).
 
+## Use it from Claude Code
+
+With the [Claude Pi Pipeliner](https://github.com/matrixlord/claude-pi-pipeliner) plugin, you can run the same `/pipe` command in Claude Code. Your pipelines still run in pi.
+
 ## How to
 
 ### Repeat until a reviewer approves
