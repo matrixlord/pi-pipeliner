@@ -8,6 +8,7 @@ import { getExecutor, type SummaryConfig, type SummarySession } from "./registry
 import { buildPluginHelpers } from "./plugin-api.js";
 import { showSummarizer } from "./running-steps.js";
 import { childOrder } from "./greedy-order.js";
+import { STOPPED, pause, stopSignal } from "./stop.js";
 import { failureText } from "./failure.js";
 import { UsageTracker } from "./usage-tracker.js";
 
@@ -23,7 +24,7 @@ export async function executeLoop(
   executeChildStep: (step: PipelineStep, basePath: string, variables: VariableValue, debugCtx: any, parentScope: string, breadcrumb: string) => Promise<ExecutionStepResult>,
   childScope: string,
   parentBreadcrumb: string = ""
-): Promise<{ iterations: number; stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed"; childrenResults: Array<any>; failed?: boolean; failReason?: string; summary?: string; cutOffSummaries: number[] }> {
+): Promise<{ iterations: number; stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed" | "stopped_by_user"; childrenResults: Array<any>; failed?: boolean; failReason?: string; summary?: string; cutOffSummaries: number[] }> {
   const isDebug = !!(debugCtx?.isDebug);
 
   let iteration = 0;
@@ -64,7 +65,19 @@ export async function executeLoop(
   const escapeIds = new Set(Object.keys(outputEscapeCondition ?? {}));
   let runFirst = new Set<string>();
 
+  const signal = stopSignal(debugCtx);
+  const stoppedLoop = () => ({
+    iterations: iteration,
+    stoppedBecause: "stopped_by_user" as const,
+    childrenResults: allChildrenResults,
+    failed: true,
+    failReason: STOPPED,
+    summary: currentSummary,
+    cutOffSummaries,
+  });
+
   while (iteration < maxIterations) {
+    if (signal.aborted) return stoppedLoop();
     iteration++;
     setEventFields({ iteration });
 
@@ -193,7 +206,7 @@ export async function executeLoop(
       }
     };
 
-    for (let position = 0; position < order.length && !failure && !thrown && missed.size === 0; position++) {
+    for (let position = 0; position < order.length && !failure && !thrown && missed.size === 0 && !signal.aborted; position++) {
       const index = order[position];
       const child = loop.children[index];
 
@@ -201,7 +214,7 @@ export async function executeLoop(
         await asyncChildren.waitFor([...runFirst]);
       }
       await asyncChildren.waitBefore(child);
-      if (failure || thrown || missed.size > 0) break;
+      if (failure || thrown || missed.size > 0 || signal.aborted) break;
 
       if ((child as any).async === true) {
         asyncChildren.start(child.id, async () => {
@@ -234,6 +247,7 @@ export async function executeLoop(
     allChildrenResults.push(...childResults);
 
     if (thrown) throw thrown.error;
+    if (signal.aborted) return stoppedLoop();
 
     // Child failure: return once running async children finish, no summary
     if (failure) {
@@ -302,6 +316,8 @@ export async function executeLoop(
       }
     }
 
+    if (signal.aborted) return stoppedLoop();
+
     // Step 5: if outputEscapeCondition was hit, return now (after summary)
     if (outputEscapeHit) {
       if (isDebug) {
@@ -349,25 +365,27 @@ async function callSummaryModel(
   isDebug: boolean
 ): Promise<{ text: string; cutOff: boolean } | null> {
   const maxRetries = 2;
+  const signal = stopSignal(debugCtx);
   const executor = getExecutor(type);
 
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries && !signal.aborted; attempt++) {
     if (attempt > 0) {
       if (isDebug) {
         debugLog(`Summary model retry ${attempt}/${maxRetries} for loop "${loopId}" iteration ${iteration}`);
       }
-      await new Promise<void>((r) => setTimeout(r, 1000));
+      await pause(1000, signal);
+      if (signal.aborted) break;
     }
 
     let session: SummarySession | undefined;
     const usage = (debugCtx?.usage ?? new UsageTracker()).startStep(isDebug);
     try {
       if (!executor?.summarize) throw new Error(`summary type "${type}" has no executor that supports summaries`);
-      session = await executor.summarize(prompt, config, { debugCtx, isDebug, loopId, iteration, helpers: buildPluginHelpers(), usage });
+      session = await executor.summarize(prompt, config, { debugCtx, isDebug, loopId, iteration, helpers: buildPluginHelpers(), usage, signal });
       let result = session.output.trim();
 
       if (result && config.validator) {
-        result = await validateSummary(session, result, config.validator, loopId, iteration, isDebug);
+        result = await validateSummary(session, result, config.validator, loopId, iteration, isDebug, signal);
       }
 
       if (result) {
@@ -399,11 +417,13 @@ async function validateSummary(
   validatorPath: string,
   loopId: string,
   iteration: number,
-  isDebug: boolean
+  isDebug: boolean,
+  signal: AbortSignal
 ): Promise<string> {
   let output = summary;
   for (let attempt = 1; attempt <= MAX_SUMMARY_VALIDATOR_RETRIES; attempt++) {
-    const { exitCode, stdout } = await runValidatorScript(validatorPath, output);
+    const { exitCode, stdout } = await runValidatorScript(validatorPath, output, signal);
+    signal.throwIfAborted();
     if (isDebug) {
       debugLog(`  [summary validator] ${validatorPath} attempt ${attempt}/${MAX_SUMMARY_VALIDATOR_RETRIES} exit=${exitCode}: ${stdout || "(no output)"}`, { action: "validator.end", exit_code: exitCode, outcome: exitCode === 0 ? "success" : "failure" });
     }

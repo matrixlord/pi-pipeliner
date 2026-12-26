@@ -24,12 +24,12 @@ async function withEndEvent<T>(action: string, name: string, run: () => Promise<
   return result;
 }
 
-export function withPipelineEvents<T extends { failed?: boolean; failReason?: string }>(pipeline: PipelineStep[], userPrompt: string, pipelinePath: string, run: () => Promise<T>): Promise<T> {
+export function withPipelineEvents<T extends { failed?: boolean; failReason?: string; stopped?: boolean }>(pipeline: PipelineStep[], userPrompt: string, pipelinePath: string, run: () => Promise<T>): Promise<T> {
   const id = path.basename(String(pipelinePath), ".json");
   return withSpan({ ...NO_STEP, pipeline: id }, () => {
     logEvent(`Pipeline ${id} started`, { action: "pipeline.start", file: pipelinePath, input: userPrompt, steps: pipeline.map(step => `${step.id}:${step.type}`) });
     return withEndEvent("pipeline.end", `Pipeline ${id}`, run, (result) => result.failed
-      ? { status: "failed", outcome: "failure", error: result.failReason }
+      ? { status: result.stopped ? "stopped" : "failed", outcome: "failure", error: result.failReason }
       : { status: "succeeded", outcome: "success" });
   });
 }
@@ -50,6 +50,7 @@ export function withStepEvents(step: PipelineStep, parentScope: string, fullPath
 
 function describeStep(result: any): EventDetails & { status: string } {
   const output = result.output ?? result.summary;
+  if (result.stopped) return { status: "stopped", outcome: "failure", output, error: result.failReason };
   if (result.escaped !== undefined) return { status: "skipped", outcome: "success", output };
   if (result.validatorFailed) return { status: "failed", outcome: "failure", output, error: result.failReason || "output validation failed" };
   if (result.failed || result.modelFailed) return { status: "failed", outcome: "failure", output, error: result.failReason || failureText(result) };

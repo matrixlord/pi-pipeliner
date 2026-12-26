@@ -42,6 +42,7 @@ export interface ExecuteContext {
   executeStep: (step: any, basePath: string, variables: Record<string, string>, debugCtx: any, parentScope: string, breadcrumb: string) => Promise<any>;
   helpers: Record<string, any>;
   usage: StepUsage;
+  signal: AbortSignal;
 }
 
 export interface SummaryConfig {
@@ -64,6 +65,7 @@ export interface SummarizeContext {
   iteration: number;
   helpers: Record<string, any>;
   usage: StepUsage;
+  signal: AbortSignal;
 }
 
 export interface SummarySession {

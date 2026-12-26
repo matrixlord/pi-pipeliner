@@ -6,6 +6,7 @@ import { registerBuiltinExecutors } from "./builtin/index.js";
 import { buildPluginHelpers } from "./plugin-api.js";
 import { AsyncSteps } from "./async-steps.js";
 import { UsageTracker } from "./usage-tracker.js";
+import { STOPPED, stoppedProcessesEnded, stopSignal } from "./stop.js";
 import { failureText } from "./failure.js";
 import { withPipelineEvents, withStepEvents } from "./run-events.js";
 import { loadRunState, saveRunState, clearRunState } from "./run-state.js";
@@ -20,6 +21,7 @@ interface PipelineResult {
   pipelinePath: string;
   failed?: boolean;
   failReason?: string;
+  stopped?: boolean;
 }
 
 export async function executePipeline(
@@ -61,7 +63,8 @@ async function runPipeline(
 
   const settled: ExecutionStepResult[] = new Array(pipeline.length);
   const asyncSteps = new AsyncSteps("", isDebug, { one: "Step", many: "step(s)" });
-  let failure: { step: PipelineStep; reason: string } | undefined;
+  const signal = stopSignal(debugCtx);
+  let failure: { reason: string } | undefined;
   let thrown: { error: unknown } | undefined;
 
   const finishStep = (i: number, step: PipelineStep, result: ExecutionStepResult) => {
@@ -71,7 +74,6 @@ async function runPipeline(
     const stepFailed = (result as TPromptResult).modelFailed || (result as TPromptResult).validatorFailed || (result as any).failed;
     if (stepFailed) {
       failure ??= {
-        step,
         reason: (result as any).failReason
           || ((result as TPromptResult).validatorFailed ? `Step "${step.id}" output validation failed after ${10} attempts` : `Step "${step.id}" ${failureText(result)}`),
       };
@@ -97,7 +99,7 @@ async function runPipeline(
     }
   };
 
-  for (let i = 0; i < pipeline.length && !failure && !thrown; i++) {
+  for (let i = 0; i < pipeline.length && !failure && !thrown && !signal.aborted; i++) {
     const step = pipeline[i];
 
     if (isDebug) {
@@ -109,7 +111,7 @@ async function runPipeline(
     }
 
     await asyncSteps.waitBefore(step);
-    if (failure || thrown) break;
+    if (failure || thrown || signal.aborted) break;
 
     if ((debugCtx as any).ui) {
       (debugCtx.ui as any).setWorkingMessage(`[${i + 1}/${pipeline.length}] ${step.id} (${step.type})`);
@@ -131,6 +133,9 @@ async function runPipeline(
 
   await asyncSteps.waitAll();
 
+  const stopped = signal.aborted && !thrown;
+  if (stopped) failure = { reason: STOPPED };
+
   const stepsResults = settled.filter(result => result !== undefined);
 
   try {
@@ -150,12 +155,12 @@ async function runPipeline(
 
   if (failure) {
     if ((debugCtx as any).ui) {
-      (debugCtx.ui as any).notify(`Pipeline FAILED: ${failure.reason}`, "error");
+      (debugCtx.ui as any).notify(stopped ? "Pipeline stopped" : `Pipeline FAILED: ${failure.reason}`, stopped ? "info" : "error");
     }
 
     if (isDebug) {
-      debugLog(`[ERROR] PIPELINE FAILURE: ${failure.reason}. Stopping pipeline immediately`);
-      debugLogSection("PIPELINE EXECUTION END (FAILED)");
+      debugLog(stopped ? STOPPED : `[ERROR] PIPELINE FAILURE: ${failure.reason}. Stopping pipeline immediately`);
+      debugLogSection(`PIPELINE EXECUTION END (${stopped ? "STOPPED" : "FAILED"})`);
       debugLog(usage.grandTotal());
     }
 
@@ -168,6 +173,7 @@ async function runPipeline(
       pipelinePath: basePath,
       failed: true,
       failReason: failure.reason,
+      ...(stopped ? { stopped } : {}),
     };
   }
 
@@ -227,6 +233,11 @@ async function runStep(
     if (isDebug) debugLog(`Running: ${fullPath}`);
   }
   const usage = ((debugCtx as any).usage ?? new UsageTracker()).startStep(isDebug);
+  const signal = stopSignal(debugCtx);
+  const stopped = async (result?: any) => {
+    await stoppedProcessesEnded(signal);
+    return { stepId: step.id, timestamp: Date.now(), ...result, failed: true, failReason: STOPPED, stopped: true, stepType: step.type } as ExecutionStepResult;
+  };
 
   try {
     const result = await executor.execute(step, {
@@ -240,9 +251,14 @@ async function runStep(
       executeStep,
       helpers: buildPluginHelpers(),
       usage,
+      signal,
     });
+    if (signal.aborted) return await stopped(result);
 
     return { ...result, stepType: step.type } as ExecutionStepResult;
+  } catch (error) {
+    if (signal.aborted) return await stopped();
+    throw error;
   } finally {
     usage.finish();
     finishRunning?.();

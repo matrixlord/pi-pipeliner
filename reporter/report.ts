@@ -15,7 +15,9 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
   lines.push(`Pipeline Execution Report`);
   lines.push("=========================");
 
-  if (result.failed) {
+  if (result.stopped) {
+    lines.push("*** PIPELINE STOPPED BY THE USER ***", "");
+  } else if (result.failed) {
     lines.push("*** PIPELINE FAILED ***");
     lines.push(`Failure reason: ${result.failReason || "unknown"}`);
     lines.push("");
@@ -42,6 +44,11 @@ export function generateReport(result: PipelineExecutionResult, pipelineInfo?: {
     if (customReport) {
       lines.push(...customReport(step));
       lines.push("");
+      continue;
+    }
+
+    if ((step as any).stopped && !("iterations" in step)) {
+      lines.push(`${(step as any).stepType} Step (STOPPED): ${step.stepId}`, `  Timestamp: ${new Date(step.timestamp).toISOString()}`, "");
       continue;
     }
 
@@ -308,7 +315,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
             } else {
               cleanSid = sid.replace(/^iteration_\d+./, "");
             }
-            const statusStr = (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success";
+            const statusStr = (resultEntry as any).stopped ? "stopped" : (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success";
             lines.push(`    - ${cleanSid} (${statusStr})`);
           } else {
             lines.push(`    - Unknown step in iteration ${iterNum || '?'} (` + ((resultEntry as any).timedOut ? "timeout" : (resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown") + ")");
@@ -357,7 +364,7 @@ function renderLoopResult(loopStep: LoopExecutionResult, lines: string[], label:
         } else {
           cleanSid = sid.replace(/^iteration_\d+./, "");
         }
-        lines.push(`    - ${cleanSid}: ${(resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success"}`);
+        lines.push(`    - ${cleanSid}: ${(resultEntry as any).stopped ? "stopped" : (resultEntry as any).timedOut ? "timeout" : hasFailed(resultEntry) ? "failed" : "success"}`);
       } else {
         const statusStr = (resultEntry as any).timedOut ? "timeout" : ((resultEntry as any).exitCode !== undefined && (resultEntry as any).output ? "success" : "unknown");
         lines.push(`    - Iteration ${iterNum || '?'} (${statusStr})`);

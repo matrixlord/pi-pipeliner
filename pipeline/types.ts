@@ -81,12 +81,13 @@ export interface LoopIterationResult {
   stepId: string;
   iterations: number;
   timestamp: number;
-  stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed";
+  stoppedBecause: "max_iterations_reached" | "output_escape_condition_met" | "input_escape_condition_met" | "child_step_failed" | "stopped_by_user";
   input?: string;
   inputResolutions?: Array<{ original: string; resolved: string }>;
   childrenResults: ExecutionStepResult[];
   failed?: boolean;
   failReason?: string;
+  stopped?: boolean;
   summary?: string;
   cutOffSummaries?: number[];
 }
@@ -118,6 +119,7 @@ export interface CustomExecutionResult {
   escaped?: true | { reason: string };
   failed?: boolean;
   failReason?: string;
+  stopped?: boolean;
   timestamp: number;
   [key: string]: any;
 }
@@ -135,4 +137,5 @@ export interface PipelineExecutionResult {
   endTime: number;
   failed?: boolean;
   failReason?: string;
+  stopped?: boolean;
 }

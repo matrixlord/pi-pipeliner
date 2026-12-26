@@ -2,6 +2,7 @@ import { assemblePrompt, findPromptFile, hideOtherSkills, injectToolsContext, re
 import { extractVariables } from "../pipeline/helpers.js";
 import { debugLog, debugLogSection, withDebugLogFile } from "../debug-logger.js";
 import { logEvent } from "../event-log.js";
+import { killOnStop, pause } from "./stop.js";
 import { executePipeline } from "./executor.js";
 import { DefaultResourceLoader, formatSkillsForPrompt, getAgentDir } from "@earendil-works/pi-coding-agent";
 
@@ -40,6 +41,8 @@ const helpers = {
   logEvent,
   executePipeline,
   withDebugLogFile,
+  killOnStop,
+  pause,
 };
 
 export function buildPluginHelpers(): Record<string, any> {

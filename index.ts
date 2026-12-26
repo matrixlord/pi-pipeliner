@@ -6,8 +6,10 @@ import { UsageTracker } from "./executor/usage-tracker.js";
 import { addToPiTotals } from "./executor/pi-totals.js";
 import { RunningSteps } from "./executor/running-steps.js";
 import { generateReport } from "./reporter/report.js";
+import { startRun, endRun } from "./executor/pipeline-runs.js";
 import { loadExecutorPlugins } from "./executor/loader.js";
 import { findPipelineFile } from "./utils.js";
+import { askOnEsc } from "./stop-question.js";
 import { isProjectTrusted, rememberIfPiAsksForTrust } from "./project-trust.js";
 import { initDebugLogger, resetDebugLogger, debugLogSection, debugLog, getLogPath, withDebugLogFile } from "./debug-logger.js";
 import * as fs from "fs";
@@ -19,6 +21,8 @@ export default function (pi: ExtensionAPI) {
     startedByPi = true;
     rememberIfPiAsksForTrust(ctx);
   });
+
+  askOnEsc(pi);
 
   async function runPipe(args: any, ctx: ExtensionCommandContext, ui: ExtensionCommandContext["ui"]) {
     let rawArgs: string;
@@ -122,12 +126,17 @@ export default function (pi: ExtensionAPI) {
     const hasUI = ctx.hasUI;
     const runningSteps = new RunningSteps();
     const usage = new UsageTracker(undefined, (request) => addToPiTotals(pi, request));
+    const { model, modelRegistry } = ctx;
+    const cliKeys = await readCliKeys(modelRegistry);
+    const pipelineRun = startRun(pipelineName);
+    const { signal } = pipelineRun.stop;
     const debugCtx = {
+      signal,
       ui,
       hasUI,
-      model: ctx.model,
-      modelRegistry: ctx.modelRegistry,
-      cliKeys: await readCliKeys(ctx.modelRegistry),
+      model,
+      modelRegistry,
+      cliKeys,
       pipelinePath: foundPipeline.fullPath,
       searchLocations: foundPipeline.searchLocations,
       isDebug: debugMode,
@@ -138,7 +147,7 @@ export default function (pi: ExtensionAPI) {
     const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
     let spinnerTick = 0;
     const updateWidget = () => {
-      const line = `${spinnerFrames[spinnerTick % spinnerFrames.length]}  Running pipeline: ${pipelineName}`;
+      const line = `${spinnerFrames[spinnerTick % spinnerFrames.length]}  ${signal.aborted ? "Stopping" : "Running"} pipeline: ${pipelineName}`;
       ui.setWidget("pipeline-running", [line]);
       spinnerTick++;
     };
@@ -165,6 +174,7 @@ export default function (pi: ExtensionAPI) {
       };
       executionResult = await (logPath ? withDebugLogFile(logPath, run) : run());
     } finally {
+      endRun(pipelineRun);
       clearInterval(spinnerInterval);
       updateRunning();
       ui.setWidget("pipeline-running", undefined);
@@ -178,7 +188,7 @@ export default function (pi: ExtensionAPI) {
     }
 
     // Always display the report via notify (command handlers don't auto-display return values)
-    const reportNotifyType = executionResult.failed ? "error" : "info";
+    const reportNotifyType = executionResult.failed && !executionResult.stopped ? "error" : "info";
     ui.notify(`=== Pipeline Execution Report ===\n${report}`, reportNotifyType);
     return { success: !executionResult.failed, report };
   }

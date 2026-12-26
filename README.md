@@ -330,6 +330,18 @@ A pipeline stops as failed when:
 
 With `"persistOnFailure": true`, the output of a step is saved in `.pi/state/<pipeline>.json` in the project folder when the run fails. The next run of the same pipeline with the same text starts from the first step again, but every step can already read the saved output. For example, the developer starts with the last review. A successful run deletes what was saved. So does a failed run with the same text when all outputs to keep are empty. If the file cannot be written or deleted, you get a warning. An `isolated` loop clears its saved outputs when it starts.
 
+### Stop a pipeline
+
+Press Esc in the prompt box of pi while a pipeline runs, and choose `Stop`. pi stays open.
+
+- Esc first does what it always does in pi: it closes menus, and cancels an answer of pi or a `!` command
+- Running steps end and no new step starts. The report says that you stopped the pipeline
+- Programs that a step started get 5 seconds to end, then they are killed. Commands of pi's `bash` tool are killed at once
+- A program that keeps running after the one that started it ended is not stopped, unless it still prints to the step
+- A tool of a pi extension that does not support stopping finishes first
+- Outputs are kept as [after a failure](#keep-outputs-after-a-failure)
+- With several pipelines, `Keep running` asks about the next one
+
 ### Report and log
 
 While a pipeline runs, pi shows the running steps and their time. At the end you get a report: the result of each step, why the pipeline failed, the duration and the tokens used per model. It starts with a warning for each answer of a `prompt` step, and each loop summary of the type `prompt`, that the model's output limit cut off. Steps inside a loop are listed with a short status, such as `success` or `failed`, not always all of them, but always the failed ones. For a loop with `input`, the report also shows the start of the input of each round.
@@ -353,7 +365,7 @@ Next to it, with the same name, a `.jsonl` file is written for log software such
 | Action | Fields in `pipeliner` |
 |--------|-----------------------|
 | `pipeline.start`, `pipeline.end` | `file`, `input`, `steps`; `status` |
-| `step.start`, `step.end` | `status` (`succeeded`, `failed`, `skipped` or `crashed`) and `output` at the end |
+| `step.start`, `step.end` | `status` (`succeeded`, `failed`, `skipped`, `stopped` or `crashed`) and `output` at the end |
 | `loop.iteration` | `iteration`, `max` |
 | `tool.start`, `tool.end` | `tool`, `tool_call_id`, `tool_input`, `tool_output`, not cut |
 | `model.thinking`, `model.message` | The text is in `message`. Some providers give only a summary of the thinking, or none |
@@ -497,6 +509,7 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
   - The output is not stored. When `result.output` is not `undefined` and `noOutput` is not set, set `` ctx.variables[`${scope}:${child.id}:output`] `` yourself. Loops have no `output` and store their summary themselves
   - A failed child has `failed`, `modelFailed` or `validatorFailed` set to `true`. `modelError` says why the model failed, if known
 - `usage`: adds your [token counts](#count-tokens) to the report
+- `signal`: an `AbortSignal` that aborts when the user stops the pipeline. End your work then: the pipeline waits for your step. What you return or throw after that counts as stopped. Needs Pipeliner 0.1.5 or later
 - `helpers`:
 
 | Helper | Description |
@@ -509,7 +522,9 @@ The fields `id`, `type`, `async`, `persistOnFailure`, `input` and `inputEscapeCo
 | `assemblePrompt(step, basePath, variables, isDebug, { injectTools })` | `{ promptUsed, systemPrompt, userPrompt, resolvedPath }` built from `path`, `append` and `prepend`. `promptUsed` is the complete text. When the step must be skipped, the object has `escaped: true` instead: add `stepId` and return it |
 | `findPromptFile(name, basePath)` | Path of a prompt file |
 | `injectToolsContext(text, tools)` | Prompt text with a `tools:` line in its frontmatter |
-| `runValidatorScript(script, answer)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash, or when the script is stopped because it printed more than 50 million characters. When a rejecting script prints nothing, `stdout` is a standard message for the model |
+| `killOnStop(process, signal, finishes?)` | Ends a child process and the programs it started when `signal` aborts, after 5 seconds with `SIGKILL`. A program whose command contains the text `finishes` ends on its own. Needs Pipeliner 0.1.5 or later |
+| `pause(ms, signal)` | Waits, but not longer than until `signal` aborts. Needs Pipeliner 0.1.5 or later |
+| `runValidatorScript(script, answer, signal?)` | `{ exitCode, stdout }`. `script` must be the full path of a bash script. `exitCode` is `1` when a signal ends the script, for example a crash, or when the script is stopped because it printed more than 50 million characters. When a rejecting script prints nothing, `stdout` is a standard message for the model |
 | `skillsPrompt(cwd, patterns?)` | Text that lists the available pi skills. `patterns`: only the skills whose name matches one of these regular expressions |
 | `executePipeline(pipeline, userPrompt, pipelinePath, debugCtx)` | Runs a parsed and validated pipeline. Returns `{ steps, failed, failReason }` |
 | `debugLog(line, details?)`, `debugLogSection(title)` | Write to the `--debug` log and its [`.jsonl` file](#report-and-log), with the source filled in. `details` go only to the `.jsonl`: `action`, `level` (`debug`, `info`, `warn`, `error`), `outcome` (`success`, `failure`, `unknown`), `durationMs`, `error` (a text or an `Error`), and any field of your own, except the names of the source: `pipeline`, `step`, `step_type`, `step_path`, `async`, `iteration`, `summary`, `parent_span`, `seq` |

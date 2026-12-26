@@ -1,5 +1,6 @@
 import type { SummaryConfig, SummarizeContext, SummarySession, SummaryValidateContext } from "../registry.js";
 import { resolveModel, runtimeWithCliKey } from "./model.js";
+import { abortOnStop, stopSignal } from "../stop.js";
 import { trackSessionUsage } from "../session-usage.js";
 import { debugLog } from "../../debug-logger.js";
 import { logModelMessage } from "../model-events.js";
@@ -55,17 +56,26 @@ export async function summarizeWithPrompt(prompt: string, config: SummaryConfig,
     }
   });
 
+  const signal = stopSignal(ctx);
+  const release = abortOnStop(session, signal);
+  const dispose = () => {
+    release();
+    session.dispose();
+  };
+
   const send = async (message: string): Promise<string> => {
+    signal.throwIfAborted();
     text = "";
     await session.prompt(message, { expandPromptTemplates: false });
+    signal.throwIfAborted();
     return text.trim();
   };
 
   try {
     const output = await send(`tool: No tools allowed\n\n${prompt.trim()}`);
-    return { output, reply: send, dispose: () => session.dispose(), get cutOff() { return lastStopReason === "length"; } };
+    return { output, reply: send, dispose, get cutOff() { return lastStopReason === "length"; } };
   } catch (err) {
-    session.dispose();
+    dispose();
     throw err;
   }
 }

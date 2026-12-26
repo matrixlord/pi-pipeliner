@@ -7,6 +7,7 @@ import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir,
 import { debugLog } from "../debug-logger.js";
 import { logModelMessage } from "./model-events.js";
 import { runtimeWithCliKey } from "./builtin/model.js";
+import { abortOnStop, killOnStop, pause, stopSignal } from "./stop.js";
 import { trackSessionUsage } from "./session-usage.js";
 import type { StepUsage } from "./usage-tracker.js";
 
@@ -198,6 +199,7 @@ export async function executePrompt(
 
   const validatorPath = (step as any).validator as string | undefined;
 
+  const signal = stopSignal(debugCtx);
   const maxRetries = step.retry ?? 3;
   let output = "";
   let cutOff = false;
@@ -207,8 +209,9 @@ export async function executePrompt(
       if (isDebug) {
         debugLog(`Prompt "${step.id}" retry ${attempt}/${maxRetries}`);
       }
-      await new Promise<void>((r) => setTimeout(r, 10_000 * 2 ** (attempt - 1)));
+      await pause(10_000 * 2 ** (attempt - 1), signal);
     }
+    signal.throwIfAborted();
 
     const resourceLoader = new DefaultResourceLoader({
       cwd: process.cwd(),
@@ -220,6 +223,7 @@ export async function executePrompt(
     await resourceLoader.reload();
 
     let session: any;
+    let release: (() => void) | undefined;
     try {
       const sessionOptions: CreateAgentSessionOptions = {
         sessionManager: SessionManager.inMemory(),
@@ -235,6 +239,7 @@ export async function executePrompt(
         sessionOptions.thinkingLevel = step.effort;
       }
       ({ session } = await createAgentSession(sessionOptions));
+      release = abortOnStop(session, signal);
       trackSessionUsage(session, usage);
 
       // Disable session-level auto-retry: the pipeliner owns the retry loop.
@@ -266,12 +271,14 @@ export async function executePrompt(
       };
 
       const sendPrompt = async (text: string, options?: { expandPromptTemplates: boolean }) => {
+        signal.throwIfAborted();
         agentStarted = false;
         const idlePromise = new Promise<void>((resolve) => { resolveIdle = resolve; });
         await session.prompt(text, options);
         if (!agentStarted) confirmIdle();
         await waitForIdle(idlePromise);
         if (idleTimer) clearTimeout(idleTimer);
+        signal.throwIfAborted();
         if (!agentStarted) throw new Error(HANDLED_ERROR);
       };
 
@@ -472,7 +479,8 @@ export async function executePrompt(
             if (isDebug) {
               debugLog(`  [validator] → ${validatorPath} (attempt ${vAttempt + 1}/${MAX_VALIDATOR_RETRIES})`);
             }
-            const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output);
+            const { exitCode: vExitCode, stdout: vStdout } = await runValidatorScript(validatorPath, output, signal);
+            signal.throwIfAborted();
             if (isDebug) {
               debugLog(`  [validator] ← exit=${vExitCode}: ${vStdout || "(no output)"}`, { action: "validator.end", exit_code: vExitCode, outcome: vExitCode === 0 ? "success" : "failure" });
             }
@@ -529,6 +537,7 @@ export async function executePrompt(
       break;
     } catch (err) {
       session?.dispose();
+      if (signal.aborted) throw err;
       const errMsg = err instanceof Error ? err.message : String(err);
       if (isDebug) {
         debugLog(`Prompt "${step.id}" attempt ${attempt + 1}/${maxRetries + 1}: model error: ${errMsg}`);
@@ -536,6 +545,8 @@ export async function executePrompt(
       if (attempt === maxRetries || errMsg === HANDLED_ERROR) {
         return { output: `(model error: ${errMsg})`, modelFailed: true, modelError: errMsg, promptUsed, variableResolutions, selectedPrompt: resolvedPath };
       }
+    } finally {
+      release?.();
     }
   }
 
@@ -664,12 +675,13 @@ export function injectToolsContext(content: string, tools: string[]): string {
   return `---\n${updatedFm}\n---\n\n${body}`;
 }
 
-export async function runValidatorScript(scriptPath: string, input: string): Promise<{ exitCode: number; stdout: string }> {
+export async function runValidatorScript(scriptPath: string, input: string, signal?: AbortSignal): Promise<{ exitCode: number; stdout: string }> {
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
     const proc = spawn("bash", [scriptPath], { cwd: process.cwd() });
     liveValidators.add(proc);
+    if (signal) killOnStop(proc, signal);
     const stopAboveLimit = () => {
       if (stdout.length + stderr.length <= MAX_VALIDATOR_OUTPUT) return;
       proc.kill();
